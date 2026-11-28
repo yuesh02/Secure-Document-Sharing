@@ -41,6 +41,11 @@ public class AuthController {
         return ResponseEntity.noContent().header(HttpHeaders.SET_COOKIE,cookie("",0).toString()).build();
     }
     @org.springframework.beans.factory.annotation.Value("${SECUREPRINT_PUBLIC_SIGNUP:true}") private boolean publicSignup;
+    @PostMapping("/provision")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
+    ResponseEntity<UserResponse> provision(@Valid @RequestBody SignupRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(auth.signup(request));
+    }
     @PostMapping("/signup")
     ResponseEntity<UserResponse> signup(@Valid @RequestBody SignupRequest request) {
         if(!publicSignup) throw new org.springframework.security.access.AccessDeniedException("Registration is invitation only");
