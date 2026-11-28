@@ -1,0 +1,34 @@
+# Build files
+target/
+build/
+dist/
+*.jar
+*.class
+
+# Local runtime and database files
+.local/
+*.ibd
+*.log
+
+# Frontend dependencies
+node_modules/
+
+# IDE files
+.idea/
+.vscode/
+*.iml
+
+# Sensitive configuration
+.env
+.env.*
+!.env.example
+application-local.properties
+application-local.yml
+
+# Python
+__pycache__/
+venv/
+
+# Operating system
+.DS_Store
+Thumbs.db

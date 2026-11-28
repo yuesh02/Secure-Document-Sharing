@@ -1,0 +1,97 @@
+"""Run from the backend directory. Uses a private disposable MySQL instance and synthetic data."""
+import base64
+import hashlib
+import os
+from pathlib import Path
+import secrets
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import requests
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"ops"))
+import backup_gpg
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1",0))
+        return s.getsockname()[1]
+
+def wait_for(check,process):
+    for _ in range(180):
+        if process.poll() is not None: raise RuntimeError("Drill process exited before readiness")
+        try:
+            if check():return
+        except (requests.RequestException,OSError):pass
+        time.sleep(0.5)
+    raise RuntimeError("Drill service readiness timeout")
+
+with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_errors=True) as tmp:
+    folder=Path(tmp).resolve()
+    mysql_port,api_port=free_port(),free_port()
+    data=folder/"mysql"
+    pw=secrets.token_hex(30)
+    # The initialization file sets the disposable instance password before it accepts clients.
+    init=folder/"init.sql"
+    init.write_text(f"ALTER USER 'root'@'localhost' IDENTIFIED BY '{pw}';\nCREATE DATABASE drill_source;\nCREATE DATABASE drill_restored;\n")
+    mysql=[shutil.which("mysqld"),"--no-defaults","--datadir="+str(data)]
+    log=(folder/"drill.log").open("wb")
+    subprocess.run([*mysql,"--initialize-insecure"],stdout=log,stderr=log,check=True)
+    server=subprocess.Popen([*mysql,"--bind-address=127.0.0.1","--mysqlx=OFF",f"--port={mysql_port}","--init-file="+str(init)],stdout=log,stderr=log)
+    app=None
+    gpg=os.environ.get("GPG_BINARY") or shutil.which("gpg") or r"C:\Program Files\Git\usr\bin\gpg.exe"
+    home=folder/"gnupg";home.mkdir()
+    env={**os.environ,"GNUPGHOME":str(home),"GPG_BINARY":gpg,"MYSQL_PWD":pw,"DB_PASSWORD":pw,"DB_USERNAME":"root","DB_PORT":str(mysql_port),"DB_HOST":"127.0.0.1","APP_MASTER_KEY":base64.b64encode(secrets.token_bytes(32)).decode(),"JWT_SECRET":secrets.token_hex(32),"SERVER_PORT":str(api_port),"SERVER_ADDRESS":"127.0.0.1","SECUREPRINT_VERIFY_EMAIL":"false","ADMIN_EMAIL":"","ADMIN_PASSWORD":"","SPRING_FLYWAY_TABLE":"sp_flyway_history","SPRING_FLYWAY_LOCATIONS":"classpath:db/shared-local"}
+    target=f"http://127.0.0.1:{api_port}"
+    def start(schema,store):
+        a=subprocess.Popen(["java","-jar","target/secure-print-0.0.1-SNAPSHOT.jar"],env={**env,"DB_URL":f"jdbc:mysql://127.0.0.1:{mysql_port}/{schema}","STORAGE_DIRECTORY":str(store)},stdout=log,stderr=log)
+        try:wait_for(lambda:requests.get(target+"/documents",timeout=2).status_code==401,a)
+        except BaseException:a.terminate();a.wait();raise
+        return a
+    def post(path,**kw):
+        r=requests.post(target+path,timeout=15,**kw);r.raise_for_status();return r.json()
+    try:
+        cli=["mysql","--protocol=TCP","--host=127.0.0.1",f"--port={mysql_port}","-uroot","-e","SELECT 1"]
+        wait_for(lambda:subprocess.run(cli,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL).returncode==0,server)
+        init.unlink()
+        if os.name=="nt" and not os.environ.get("GPG_BINARY"):
+            env["SECUREPRINT_WSL_GPG_HOME"]=subprocess.check_output(["wsl.exe","-d","Ubuntu","--","mktemp","-d","/tmp/secureprint-drill.XXXXXXXX"],text=True).strip()
+        subprocess.run(backup_gpg.command(env,"--batch","--pinentry-mode","loopback","--passphrase-fd","0","--quick-generate-key","Drill <drill@example.test>","rsa2048","encr","1d"),env=env,input=b"\n",check=True,stdout=log,stderr=log)
+        listing=subprocess.check_output(backup_gpg.command(env,"--with-colons","--list-keys"),env=env,text=True)
+        fp=next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
+        store=folder/"storage"
+        app=start("drill_source",store)
+        login={"email":"drill@example.test","password":secrets.token_urlsafe(20)}
+        post("/auth/signup",json={**login,"role":"USER","name":"Restore drill"})
+        def headers():return {"Authorization":"Bearer "+post("/auth/login",json=login)["token"]}
+        png=base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1sAAAAASUVORK5CYII=")
+        doc=post("/documents",headers=headers(),files={"file":("drill.png",png,"image/png")})["id"]
+        def pdf():
+            h=headers()
+            versions=requests.get(target+f"/documents/{doc}/versions",headers=h,timeout=10).json()
+            r=requests.get(target+f"/documents/{doc}/versions/{versions[0]['id']}/content",headers=h,timeout=10)
+            r.raise_for_status();assert r.content.startswith(b"%PDF")
+            return r.content
+        pdf()
+        digests=lambda path:sorted(hashlib.sha256(f.read_bytes()).digest() for f in path.glob("*.bin"))
+        original=digests(store);assert original
+        app.terminate();app.wait();app=None
+        archive=folder/"recovery.tar.gpg"
+        subprocess.run([sys.executable,"ops/backup.py","--database","drill_source","--storage",str(store),"--recipient",fp,"--output",str(archive),"--writers-stopped"],env=env,check=True)
+        restored=folder/"restored"
+        subprocess.run([sys.executable,"ops/restore.py","--archive",str(archive),"--target-dir",str(restored),"--empty-database","drill_restored"],env=env,check=True)
+        assert original==digests(restored/"storage")
+        app=start("drill_restored",restored/"storage")
+        pdf()
+        print("Encrypted backup restored into an empty database; restored account authenticated and its protected document opened.")
+    finally:
+        if app is not None:app.terminate();app.wait()
+        subprocess.run(["mysqladmin","--protocol=TCP","--host=127.0.0.1",f"--port={mysql_port}","-uroot","shutdown"],env=env,stdout=log,stderr=log)
+        if server.poll() is None:
+            try:server.wait(timeout=15)
+            except subprocess.TimeoutExpired:server.terminate();server.wait()
+        log.close()
+        conf=Path(gpg).with_name("gpgconf.exe")
+        if not env.get("SECUREPRINT_WSL_GPG_HOME") and conf.is_file():subprocess.run([str(conf),"--kill","all"],env=env,check=False)

@@ -1,0 +1,9 @@
+stateDiagram-v2
+    [*] --> ACTIVE: upload version 1
+    ACTIVE --> ARCHIVED: approved replacement becomes active
+    [*] --> PENDING: edit submitted
+    PENDING --> ACTIVE: owner approves edit
+    PENDING --> REJECTED: owner rejects edit
+    ARCHIVED --> [*]
+    ACTIVE --> [*]: document deleted
+    REJECTED --> [*]

@@ -1,0 +1,7 @@
+stateDiagram-v2
+    [*] --> DOCUMENT_ACTIVE
+    DOCUMENT_ACTIVE --> POLICY_ACTIVE: owner creates policy
+    POLICY_ACTIVE --> POLICY_REVOKED: owner revokes/replaces policy
+    POLICY_ACTIVE --> AUTO_DELETED: expiry or quota cleanup
+    POLICY_REVOKED --> POLICY_ACTIVE: owner creates replacement
+    AUTO_DELETED --> [*]

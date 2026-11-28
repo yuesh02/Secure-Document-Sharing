@@ -1,0 +1,8 @@
+stateDiagram-v2
+    [*] --> PENDING: shop submits request
+    PENDING --> APPROVED: owner approves
+    PENDING --> REJECTED: owner rejects
+    APPROVED --> RELEASED: single-use claim + quota update succeeds
+    APPROVED --> REJECTED: policy expired/revoked or quota unavailable
+    RELEASED --> [*]
+    REJECTED --> [*]

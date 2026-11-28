@@ -1,0 +1,91 @@
+const {chromium} = require('playwright-core');
+const {randomUUID, randomBytes} = require('node:crypto');
+(async()=>{
+const browser=await chromium.launch({channel:'msedge',headless:true});
+try {
+const base='http://127.0.0.1:8080';
+const portal='http://localhost:3000';
+const id=randomUUID(), password=randomBytes(24).toString('hex');
+async function api(path,body,token) {
+ const res=await fetch(base+path,{method:'POST',headers:{'Content-Type':'application/json',...(token ? {Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)});
+ if(!res.ok) throw Error(path+' '+res.status);
+ return res.status===204?null:res.text().then(t=>t?JSON.parse(t):null);
+}
+const email='shop-'+id+'@example.test', owner='owner-'+id+'@example.test';
+async function register(email,role) {
+ const page=await browser.newPage();
+ await page.goto(portal+'/register');
+ await page.getByPlaceholder('Enter your full name').fill(role+' '+id);
+ await page.getByPlaceholder('Enter your email').fill(email);
+ await page.getByPlaceholder('Minimum 8 characters').fill(password);
+ await page.locator('select').selectOption(role);
+ await page.locator('button[type=submit]').click();
+ await page.waitForURL('**/login');
+ await page.close();
+}
+await register(email,'PRINT_SHOP');
+await register(owner,'USER');
+async function login(email,pw) {
+ const page=await browser.newPage();
+ page.on('dialog',d=>d.accept());
+ await page.goto(portal+'/login');
+ await page.locator('input[type=email]').fill(email);
+ await page.locator('input[type=password]').fill(pw);
+ await page.getByRole('button',{name:'Sign In',exact:true}).click();
+ await page.waitForURL('**/dashboard');
+ return page;
+}
+const admin=await login('admin@secureprint.local',process.env.LOCAL_VERIFY_ADMIN);
+await admin.goto(portal+'/admin/print-shops');
+const row=admin.getByRole('row').filter({hasText:email});
+await row.getByTitle('Approve').click();
+await row.waitFor({state:'detached'});
+console.log('Administrator approved registered shop in browser');
+const shop=await login(email,password), user=await login(owner,password);
+const session=await user.evaluate(()=>JSON.parse(sessionStorage.getItem('securePrintSession')));
+const cookie=(await user.context().cookies()).find(c=>c.name==='secure_print_refresh');
+if (!cookie?.httpOnly || session.refreshToken) throw Error('Refresh credential exposed to page');
+const refresh=()=>fetch(base+'/auth/refresh',{method:'POST',headers:{'X-Session-Request':'1','Cookie':cookie.name+'='+cookie.value}});
+if (!(await refresh()).ok || (await refresh()).status!==401) throw Error('Refresh rotation failed');
+await user.goto(portal+'/user/documents');
+await user.getByRole('button',{name:'Create Secure Document'}).click();
+await user.locator('input[type=file]').setInputFiles({name:'browser.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jN1sAAAAASUVORK5CYII=','base64')});
+await user.getByRole('button',{name:'Upload & Continue'}).click();
+const expiry=new Date(Date.now()+15*60*1000);
+await user.locator('input[type=datetime-local]').fill(new Date(expiry.getTime()-expiry.getTimezoneOffset()*60000).toISOString().slice(0,16));
+await user.getByRole('button',{name:'Create Secure Access'}).click();
+await user.getByRole('button',{name:'Copy token'}).waitFor();
+const token=await user.getByText('BACKEND ACCESS TOKEN',{exact:true}).locator('..').locator('p').nth(1).innerText();
+await shop.goto(portal+'/shop/scan-token');
+const qr = await user.locator('img[alt*="QR"]').evaluate(async img => {
+  const canvas=document.createElement('canvas');
+  canvas.width=img.naturalWidth; canvas.height=img.naturalHeight;
+  canvas.getContext('2d').drawImage(img,0,0);
+  return canvas.toDataURL();
+});
+await shop.evaluate(async src => {
+  const img=new Image(); img.src=src; await img.decode();
+  navigator.mediaDevices.getUserMedia=async () => {
+    const canvas=document.createElement('canvas'); canvas.width=640; canvas.height=480;
+    const ctx=canvas.getContext('2d');
+    const draw=()=>{ctx.fillStyle='white'; ctx.fillRect(0,0,640,480); ctx.drawImage(img,225,145,190,190);};
+    draw(); const timer=setInterval(draw,100);
+    const stream=canvas.captureStream(10);
+    stream.getVideoTracks()[0].addEventListener('ended',()=>clearInterval(timer));
+    return stream;
+  };
+}, qr);
+await shop.getByRole('button',{name:'Scan QR Code'}).click();
+await shop.waitForFunction(expected=>document.querySelector('textarea')?.value===expected,token);
+console.log('Camera decoding passed using the actual policy QR and a synthetic video stream');
+const requestSent=shop.waitForResponse(r=>r.url().endsWith('/requests') && r.request().method()==='POST');
+await shop.getByRole('button',{name:'Submit Print Request'}).click(); if (!(await requestSent).ok()) throw Error('Request failed');
+await user.goto(portal+'/user/approvals');
+await user.getByRole('button',{name:'Approve',exact:true}).first().click();
+await user.getByText('Print request approved successfully.').waitFor();
+await shop.goto(portal+'/shop/approved-jobs');
+await shop.getByText('Ask your administrator to register a printer for this shop.').first().waitFor();
+console.log('Browser approval passed; print-only jobs require a registered printer.');
+}finally{await browser.close();}
+})().catch(e=>{console.error(e.message);process.exitCode=1;});
+
