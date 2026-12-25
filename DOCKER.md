@@ -3,6 +3,9 @@
 From the repository root on a machine with Docker Engine and Compose v2:
 
     python tools/init-compose.py --admin-email owner@example.com
+
+Before starting Compose, enroll the administrator authenticator using [the Windows runbook](WINDOWS_RUNBOOK.md#administrator-authenticator-setup). Add SECUREPRINT_ADMIN_TOTP_HEX with the same secret in hex to the private root .env. The API enforces strict settings even without an explicit profile. Keep the generated passwords and keys private.
+
     docker compose config --quiet
     docker compose up --build -d
     docker compose ps

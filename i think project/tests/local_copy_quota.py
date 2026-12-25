@@ -69,6 +69,7 @@ with tempfile.TemporaryDirectory() as tmp:
                        SECUREPRINT_APPROVED_PRINTERS="Microsoft Print to PDF", CLEANUP_INTERVAL_MS="2000",
                        SECURE_PRINT_API_URL=f"http://127.0.0.1:{api_port}", SECURE_PRINT_PDF_OUTPUT=tmp+"/output")
             env["SECUREPRINT_ADMIN_TOTP_HEX"] = ""
+            env["SPRING_PROFILES_ACTIVE"] = "local"
             with tempfile.TemporaryFile() as log:
                 # Terminate the JVM itself, even when PATH points at Oracle's Windows launcher.
                 java = "java"

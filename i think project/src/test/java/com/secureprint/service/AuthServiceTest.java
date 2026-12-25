@@ -19,7 +19,7 @@ class AuthServiceTest {
     private final AuditService audit=mock(AuditService.class);
     private final JwtService jwt=mock(JwtService.class);
     private final CredentialAttemptService attempts=mock(CredentialAttemptService.class);
-    private final AuthService service=new AuthService(users,new BCryptPasswordEncoder(),jwt,audit,Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"),ZoneOffset.UTC),attempts);
+    private final AuthService service=new AuthService(users,new BCryptPasswordEncoder(),jwt,audit,Clock.fixed(Instant.parse("2026-01-01T00:00:00Z"),ZoneOffset.UTC),attempts,mock(com.secureprint.security.AccountSecurity.class));
 
     @Test void signupUserIsActiveAndAudited() {
         when(users.existsByEmailIgnoreCase("a@example.com")).thenReturn(false);

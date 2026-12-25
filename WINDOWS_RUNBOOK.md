@@ -2,7 +2,11 @@
 
 ## Administrator authenticator setup
 
-The API logs **ADMIN MFA DISABLED** at startup when no authenticator secret is set. In that mode, the code field does not protect administrator sign-in. The demo profile now inherits the same external settings as the normal profile. It supplies no password, signing secret or encryption key. Never reuse the former demo keys. Preserve the keys needed to read existing files until those files have been migrated.
+The packaged API requires administrator MFA by default, including when no profile is selected. The demo profile is blocked. Only the single explicit `local` profile with `SERVER_ADDRESS=127.0.0.1` permits password-only admin access and logs **ADMIN MFA DISABLED** when the secret is absent. Start-Local.ps1 selects local if no active profile was set. Never publish or reverse-proxy that launcher.
+
+For a hosted installation set `SPRING_PROFILES_ACTIVE=production`. Supply ADMIN_EMAIL, ADMIN_PASSWORD, DB_USERNAME, DB_PASSWORD, DB_URL, JWT_SECRET, APP_MASTER_KEY and SECUREPRINT_ADMIN_TOTP_HEX through private configuration before starting the JAR. Generate independent random credentials. Use at least 16 characters each for the admin and database passwords, 32 or more random bytes encoded as Base64 for the JWT secret and exactly 32 random bytes encoded as Base64 for the master key. Provide RESEND_API_KEY and SECUREPRINT_MAIL_FROM when enabling verification. Missing or rejected secrets stop startup before migrations. Correct the named setting privately.
+
+Existing accounts keep their stored password hashes. Changing ADMIN_PASSWORD alone does not rotate an existing password. Before moving an existing installation, revoke previous admin sessions, rotate exposed passwords and preserve backups of the database, storage and keys. If a retired key is rejected, migrate the wrapped document keys in an isolated environment first. Replacing a master key without migrating can permanently prevent document recovery.
 
 For the single configured administrator, use a trusted authenticator with time-based codes (SHA-1, six digits, 30 seconds). Generate a random 20-byte or longer secret in a trusted password manager. Enroll the authenticator with the Base32 representation and store the **same bytes** as hexadecimal in the API environment. Keep both representations private. To convert a Base32 enrollment key without printing it, run this in the API terminal before Start-Local.ps1.
 

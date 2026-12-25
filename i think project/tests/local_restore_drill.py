@@ -44,6 +44,10 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
     gpg=os.environ.get("GPG_BINARY") or shutil.which("gpg") or r"C:\Program Files\Git\usr\bin\gpg.exe"
     home=folder/"gnupg";home.mkdir()
     env={**os.environ,"GNUPGHOME":str(home),"GPG_BINARY":gpg,"MYSQL_PWD":pw,"DB_PASSWORD":pw,"DB_USERNAME":"root","DB_PORT":str(mysql_port),"DB_HOST":"127.0.0.1","APP_MASTER_KEY":base64.b64encode(secrets.token_bytes(32)).decode(),"JWT_SECRET":secrets.token_hex(32),"SERVER_PORT":str(api_port),"SERVER_ADDRESS":"127.0.0.1","SECUREPRINT_VERIFY_EMAIL":"false","ADMIN_EMAIL":"","ADMIN_PASSWORD":"","SPRING_FLYWAY_TABLE":"sp_flyway_history","SPRING_FLYWAY_LOCATIONS":"classpath:db/shared-local"}
+    import hmac
+    env.update(SPRING_PROFILES_ACTIVE="production", ADMIN_EMAIL="operator@example.test",
+               ADMIN_PASSWORD=secrets.token_urlsafe(30), SECUREPRINT_ADMIN_TOTP_HEX=secrets.token_hex(20),
+               RESEND_API_KEY="", APP_ADDITIONAL_KEYS="", APP_KEY_VERSION="1")
     target=f"http://127.0.0.1:{api_port}"
     def start(schema,store):
         a=subprocess.Popen(["java","-jar","target/secure-print-0.0.1-SNAPSHOT.jar"],env={**env,"DB_URL":f"jdbc:mysql://127.0.0.1:{mysql_port}/{schema}","STORAGE_DIRECTORY":str(store)},stdout=log,stderr=log)
@@ -63,6 +67,23 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
         fp=next(line.split(":")[9] for line in listing.splitlines() if line.startswith("fpr:"))
         store=folder/"storage"
         app=start("drill_source",store)
+        admin={"email":env["ADMIN_EMAIL"],"password":env["ADMIN_PASSWORD"]}
+        def denied(**fields):
+            response=requests.post(target+"/auth/login",json={**admin,**fields},timeout=15)
+            assert response.status_code==401, response.status_code
+        denied()
+        denied(code="")
+        def totp(step):
+            digest=hmac.digest(bytes.fromhex(env["SECUREPRINT_ADMIN_TOTP_HEX"]),step.to_bytes(8,"big"),"sha1")
+            offset=digest[-1]&15
+            return f"{(int.from_bytes(digest[offset:offset+4],'big')&0x7fffffff)%1000000:06d}"
+        step=int(time.time())//30
+        window={totp(i) for i in range(step-1,step+3)}
+        denied(code=next(f"{n:06d}" for n in range(5) if f"{n:06d}" not in window))
+        code=totp(int(time.time())//30)
+        assert post("/auth/login",json={**admin,"code":code})["token"]
+        denied(code=code)
+        print("Production MFA: missing, empty, wrong and replayed codes rejected; fresh code accepted.")
         login={"email":"drill@example.test","password":secrets.token_urlsafe(20)}
         post("/auth/signup",json={**login,"role":"USER","name":"Restore drill"})
         def headers():return {"Authorization":"Bearer "+post("/auth/login",json=login)["token"]}

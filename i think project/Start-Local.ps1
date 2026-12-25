@@ -30,6 +30,7 @@ if (!$env:SECUREPRINT_CONVERTER) { $env:SECUREPRINT_CONVERTER = 'wsl' }
 if (!$env:SECUREPRINT_APPROVED_PRINTERS) { $env:SECUREPRINT_APPROVED_PRINTERS = 'Microsoft Print to PDF' }
 $env:APP_REFRESH_COOKIE_SECURE = 'false'
 $env:SERVER_ADDRESS = '127.0.0.1'
+if (!$env:SPRING_PROFILES_ACTIVE) { $env:SPRING_PROFILES_ACTIVE = 'local' }
 $env:SPRING_FLYWAY_TABLE = 'sp_flyway_history'
 $env:SPRING_FLYWAY_LOCATIONS = 'classpath:db/shared-local'
 $env:SPRING_FLYWAY_BASELINE_ON_MIGRATE = 'true'
