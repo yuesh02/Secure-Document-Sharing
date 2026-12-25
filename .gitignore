@@ -59,7 +59,7 @@ secrets/
 *.sql.gz
 *.dump
 *.zip
-*.clixml
+device-*.xml
 *-logins.xml
 application-local.yaml
 credentials.json
