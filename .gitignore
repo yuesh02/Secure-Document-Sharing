@@ -50,3 +50,16 @@ venv/
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Private exports and local credentials
+backups/
+dumps/
+secrets/
+*.env
+*.sql.gz
+*.dump
+*.zip
+*.clixml
+*-logins.xml
+application-local.yaml
+credentials.json
