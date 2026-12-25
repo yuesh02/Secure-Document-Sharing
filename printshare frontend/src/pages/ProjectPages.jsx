@@ -1,39 +1,83 @@
-import { useEffect, useState } from "react";
-import api from "../api/axios";
+import { useState } from "react";
 import { useAuth } from "../context/useAuth";
-
-const panel = "space-y-4 rounded-xl border border-slate-200 bg-white p-6";
-const button = "rounded-lg border border-slate-300 px-4 py-2 disabled:opacity-50";
-
+import { Title, Modal, Table, State, Pager, Badge, Reload } from "../components/UI";
+import { useData, message, date } from "../api/useData";
+import api from "../api/axios";
 export function AccountSettings() {
-  const { role, logout } = useAuth();
-  const [error,setError]=useState("");
-  async function revokeAll() {
-    try { await api.post("/auth/sessions/revoke"); logout(); }
-    catch { setError("Unable to revoke all sessions."); }
+  const { user, logout } = useAuth();
+  const [open, set] = useState(false),
+    [error, fail] = useState(""),
+    [busy, wait] = useState(false);
+  async function revoke() {
+    wait(true);
+    try {
+      await api.post("/auth/sessions/revoke");
+      logout();
+    } catch (e) {
+      fail(message(e));
+    } finally {
+      wait(false);
+    }
   }
-  return <section className={panel}><h1 className="text-xl font-semibold">Account session</h1>
-    <p>Signed in as {role}</p><button className={button} onClick={logout}>Sign out</button> <button className={button} onClick={revokeAll}>Sign out everywhere</button><p role="alert">{error}</p></section>;
+  return (
+    <>
+      <Title title="Account settings" detail="Manage access to your account." />
+      <section className="panel stack max-w-2xl">
+        <div className="between">
+          <h2>{user.email}</h2>
+          <Badge value={user.role} />
+        </div>
+        <div className="line stack">
+          <p className="muted">
+            Sign out on this browser or end all sessions if you used a shared computer.
+          </p>
+          <div className="actions">
+            <button className="primary" onClick={logout}>
+              Sign out
+            </button>
+            <button onClick={() => set(true)}>Sign out everywhere</button>
+          </div>
+        </div>
+      </section>
+      {open && (
+        <Modal busy={busy} title="Sign out everywhere?" close={() => set(false)}>
+          <p className="muted mb-4">You’ll need to sign in again on every device.</p>
+          {error && <p role="alert">{error}</p>}
+          <button disabled={busy} className="primary" onClick={revoke}>
+            {busy ? "Signing out…" : "End all sessions"}
+          </button>
+        </Modal>
+      )}
+    </>
+  );
 }
-
 export function DocumentRecords() {
-  const [page,setPage]=useState(0);
-  const [result,setResult]=useState(null);
-  const [error,setError]=useState("");
-  useEffect(()=>{
-    const controller=new AbortController();
-    api.get("/admin/documents",{params:{page,size:20},signal:controller.signal})
-      .then(({data})=>{setResult(data);setError("");})
-      .catch(()=>{if(!controller.signal.aborted)setError("Unable to load documents.");});
-    return ()=>controller.abort();
-  },[page]);
-  return <section className={panel}><h1>Document metadata</h1>
-    {error && <p role="alert">{error}</p>}
-    {!result && !error && <p>Loading documents…</p>}
-    {result?.content.map(doc=><article key={doc.id}><strong>{doc.filename}</strong>
-      <p>Owner {doc.ownerId} · {doc.contentType} · {doc.sizeBytes} bytes · {doc.deleted?"Deleted":"Active"}</p></article>)}
-    {result?.content.length===0 && <p>No documents found.</p>}
-    {result?.totalPages>1 && <div><button disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
-      <button disabled={page+1>=result.totalPages} onClick={()=>setPage(page+1)}>Next</button></div>}
-  </section>;
+  const [page, set] = useState(0),
+    q = useData("/admin/documents?page=" + page + "&size=20");
+  return (
+    <>
+      <Title
+        title="Documents"
+        detail="File details and retention status. Document contents stay private."
+      >
+        <Reload query={q} />
+      </Title>
+      <section className="panel stack">
+        <State query={q} empty={!q.data?.content.length && "No documents found."}>
+          <Table
+            columns={["Document", "Owner", "Uploaded", "Size", "Status"]}
+            rows={q.data?.content.map((d) => [
+              d.id,
+              d.filename,
+              "#" + d.ownerId,
+              date(d.uploadedAt),
+              Math.ceil(d.sizeBytes / 1024) + " KB",
+              <Badge value={d.deleted ? "Deleted" : "Active"} />,
+            ])}
+          />
+        </State>
+        <Pager page={page} setPage={set} data={q.data} />
+      </section>
+    </>
+  );
 }

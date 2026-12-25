@@ -1,10 +1,9 @@
-
 import { Navigate } from "react-router-dom";
 import { useAuth } from "../context/useAuth";
 
 export default function ProtectedRoute({ allowedRoles, children }) {
   const { isAuthenticated, role } = useAuth();
-console.log("AUTH CHECK:", { isAuthenticated, role });
+
   if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
@@ -16,12 +15,7 @@ console.log("AUTH CHECK:", { isAuthenticated, role });
       ADMIN: "/admin/dashboard",
     };
 
-    return (
-      <Navigate
-        to={dashboardRoutes[role] || "/login"}
-        replace
-      />
-    );
+    return <Navigate to={dashboardRoutes[role] || "/login"} replace />;
   }
 
   return children;

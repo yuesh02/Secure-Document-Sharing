@@ -1,13 +1,327 @@
-
 @import "tailwindcss";
-
-* {
-  box-sizing: border-box;
+@layer base {
+  body {
+    background: #f7f9fa;
+    color: #172634;
+    font:
+      15px/1.55 "Segoe UI",
+      system-ui,
+      sans-serif;
+  }
+  h1 {
+    font-size: clamp(1.75rem, 3vw, 2.25rem);
+    line-height: 1.2;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+  }
+  h2 {
+    font-size: 1.14rem;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+  }
+  h3,
+  strong,
+  b,
+  legend {
+    font-weight: 600;
+  }
+  a {
+    color: #006b61;
+    font-weight: 600;
+  }
+  a:hover {
+    text-decoration: underline;
+  }
+  button,
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.55rem;
+    border-radius: 9px;
+    padding: 0.65rem 1rem;
+    min-height: 43px;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    border: 1px solid #cdd7de;
+    background: white;
+    color: #213844;
+    line-height: 1.4;
+  }
+  button:hover,
+  .btn:hover {
+    background: #edf6f5;
+    text-decoration: none;
+  }
+  button:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+  input:not([type="checkbox"], [type="radio"]),
+  select,
+  textarea {
+    color: #172634;
+    font-weight: 400;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    min-height: 46px;
+    margin-top: 0.4rem;
+    border: 1px solid #c6d2dc;
+    background: white;
+    padding: 0.65rem 0.8rem;
+    border-radius: 9px;
+    text-overflow: ellipsis;
+    font-size: 1rem;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    height: 17px;
+    width: 17px;
+    flex-shrink: 0;
+    accent-color: #00786c;
+    vertical-align: middle;
+  }
+  label {
+    display: block;
+    min-width: 0;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  summary {
+    cursor: pointer;
+    color: #075f59;
+    font-weight: 600;
+    font-size: 14px;
+    padding: 0.55rem 0;
+  }
+  :focus-visible {
+    outline: 3px solid #008579;
+    outline-offset: 3px;
+  }
+  dialog {
+    margin: auto;
+    border: 0;
+    padding: 1.6rem;
+    border-radius: 16px;
+    width: min(93vw, 490px);
+    max-height: 90dvh;
+    overflow: auto;
+    box-shadow: 0 18px 64px #102b3533;
+    color: inherit;
+  }
+  dialog::backdrop {
+    background: #102c3a66;
+  }
+  p,
+  article,
+  section,
+  code,
+  td,
+  dd,
+  div,
+  span {
+    overflow-wrap: anywhere;
+    min-width: 0;
+  }
+  svg {
+    flex-shrink: 0;
+  }
+  small {
+    font-size: 0.82rem;
+    color: #526579;
+  }
 }
-
-body {
-  margin: 0;
-  font-family: Inter, system-ui, sans-serif;
-  background: #f8fafc;
-  color: #0f172a;
+@layer components {
+  .frame {
+    max-width: 1080px;
+    padding: 0 24px;
+    margin: auto;
+  }
+  .panel {
+    background: white;
+    border: 1px solid #dfe5e9;
+    border-radius: 16px;
+    box-shadow: 0 2px 3px #0a293005;
+    padding: clamp(19px, 3vw, 30px);
+  }
+  .primary {
+    background: #007568;
+    color: white;
+    border-color: #007568;
+  }
+  .primary:hover {
+    background: #005f55;
+  }
+  .quiet {
+    background: transparent;
+    border-color: transparent;
+    color: #096b63;
+    padding-inline: 0.55rem;
+  }
+  .danger {
+    color: #a22325;
+  }
+  .stack {
+    display: grid;
+    gap: 1.25rem;
+    align-content: start;
+  }
+  .pair {
+    display: grid;
+    gap: 1.2rem;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .split {
+    display: grid;
+    gap: 24px;
+    grid-template-columns: minmax(0, 1.75fr) minmax(0, 1fr);
+    align-items: start;
+  }
+  .actions,
+  .between {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .between {
+    justify-content: space-between;
+  }
+  .muted {
+    color: #506175;
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 12px;
+    color: #00635a;
+    background: #e6f6f2;
+    border-radius: 24px;
+    padding: 5px 11px;
+    font-weight: 600;
+  }
+  .note,
+  [role="alert"] {
+    background: #e7f5f2;
+    padding: 16px 19px;
+    border-radius: 12px;
+    color: #174e49;
+    font-size: 14px;
+  }
+  [role="alert"] {
+    background: #fff1ef;
+    color: #962426;
+  }
+  .line {
+    border-top: 1px solid #e2e8ed;
+    padding-top: 20px;
+  }
+  .row {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 0;
+    border-top: 1px solid #e2e8ed;
+    flex-wrap: wrap;
+  }
+  .row:last-child {
+    padding-bottom: 0;
+  }
+  .gridtable {
+    width: 100%;
+    text-align: left;
+    font-size: 14px;
+  }
+  .gridtable th {
+    color: #526579;
+    font-size: 13px;
+    font-weight: 600;
+    background: #f6f9fa;
+  }
+  .gridtable :is(td, th) {
+    padding: 14px 10px;
+    border-bottom: 1px solid #e3eaee;
+  }
+  .gridtable tr:last-child td {
+    border-bottom: 0;
+  }
+  .empty {
+    text-align: center;
+    padding: 32px 12px;
+    color: #526579;
+  }
+  .empty svg {
+    margin: 0 auto 10px;
+    color: #007568;
+  }
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    font-size: 21px;
+    color: #172634;
+  }
+  .brand:hover {
+    text-decoration: none;
+  }
+  .navlink {
+    display: flex;
+    align-items: center;
+    color: #485a6c;
+    font-size: 14px;
+    font-weight: 550;
+    border-bottom: 3px solid transparent;
+    padding-top: 3px;
+  }
+  .navlink.active {
+    color: #006b60;
+    border-color: #007568;
+  }
+  @media (max-width: 800px) {
+    .frame {
+      padding: 0 18px;
+    }
+    .split,
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .gridtable,
+    .gridtable tbody,
+    .gridtable tr,
+    .gridtable td {
+      display: block;
+    }
+    .gridtable thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .gridtable td {
+      padding: 6px 0;
+      border: none;
+    }
+    .gridtable td:before {
+      content: attr(data-label);
+      display: block;
+      color: #526579;
+      font-size: 12px;
+    }
+    .gridtable tr + tr {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid #dce6ea;
+    }
+  }
 }

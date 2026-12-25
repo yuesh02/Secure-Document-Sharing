@@ -101,11 +101,15 @@ Build the API and agent together using mvn package before first use. On another 
 
 ## 6. Demonstrate one complete print
 
-1. **User:** Open My Documents, upload a sample PDF and set the copy allowance and expiry. Enable shop preview if desired. Copy the manual code or show the QR.
-2. **Print Shop:** Open Scan / Enter Token, enter the code or scan the QR, choose the online printer, settings and copies, then submit. Preview first page works when the owner has enabled it.
-3. **User:** Open Pending Approvals and approve the displayed printer, version, settings and copies. For advance approval, use Preauthorize job on the document before the shop submits the matching request.
-4. **Print Shop:** Open Approved Print Jobs and choose Send to printer. The agent writes the virtual output to the folder below.
-5. **User:** In My Documents select Show print receipts. Check the release, remaining quota and cleanup state. For a cleanup demonstration, use a one-copy allowance and release one copy.
+Use separate browser profiles for the owner, shop and administrator. Use only a synthetic document with the virtual printer. Its output is a separate PDF outside server cleanup.
+
+1. As administrator, open **Print shops** to approve the shop. Under **Active**, select **Register printer** if needed. Pair the workstation using the displayed secret. Start the agent as described above.
+2. As the owner, open **New print**, choose a PDF and select **Upload & Continue**. Set the copy limit and expiry in minutes. For the deletion demo, use one copy.
+3. Leave manual review selected, or choose **Choose a shop and approve in advance**. In advance mode select the shop, printer and print options. First-page preview is optional. Select **Create print code** and share the QR or manual code privately.
+4. As the shop, open **Scan or enter code**. Scan the QR or enter the manual code. Select the enrolled printer, copy count and settings. A preview requires both owner permission and authorization for that shop. Submit the request.
+5. For manual review, open **Approvals** as the owner. Verify the shop, document version, printer, settings and copies, then confirm. An exact match for an advance authorization needs no additional approval.
+6. As the shop, open **Print jobs** and choose **Send to printer**. Check the recent delivery status. Queue acceptance does not confirm paper output.
+7. As the owner, check **Print receipts** on Overview or My documents. Verify remaining copies and deletion status. If the outcome is unknown, have the administrator check the actual queue before using **Resolve printer delivery**. A reissue requires new owner authorization.
 
 ```powershell
 explorer.exe 'C:\Users\yujesh\Desktop\secure print projj\i think project\.local\demo-printer-output'
@@ -120,6 +124,16 @@ python tests/local_copy_quota.py --workflow
 ```
 
 The workflow harness needs local MySQL command-line tools, Python requests, Edge, installed frontend dependencies and Microsoft Print to PDF. It creates a disposable database and synthetic accounts. Run it after packaging. In the frontend directory, run npm.cmd run lint and npm.cmd run build.
+
+To repeat the desktop and mobile screenshots during that disposable workflow, run the following from the backend folder. The browser test masks the QR image and manual code. Use a private directory outside version control.
+
+```powershell
+$env:PRINTSHARE_SCREENSHOTS = [IO.Directory]::CreateDirectory((Join-Path $PWD '.local\screens')).FullName
+python tests/local_copy_quota.py --workflow
+Remove-Item Env:PRINTSHARE_SCREENSHOTS
+```
+
+The browser test uses a synthetic camera stream and checks both manual approval and a two-copy advance grant. The native agent test uses Microsoft Print to PDF. Physical printer acceptance and real camera permissions must be checked separately.
 
 ## 8. Stop or troubleshoot
 

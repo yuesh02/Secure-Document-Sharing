@@ -1,367 +1,186 @@
-import DocumentPreview from "../../components/DocumentPreview";
-import PrintSettings from "../../components/PrintSettings";
-
-import { useEffect, useRef, useState } from "react";
-import { Html5Qrcode } from "html5-qrcode";
+import { useState, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
-import {
-  ScanQrCode,
-  Keyboard,
-  Camera,
-  CameraOff,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ArrowRight,
-  RefreshCw,
-} from "lucide-react";
+import { ScanQrCode, Keyboard } from "lucide-react";
+import { Title, State, Notice, Reload } from "../../components/UI";
+import Job from "../../components/Job";
+import DocumentPreview from "../../components/DocumentPreview";
+import PrintSettings, { Copies } from "../../components/PrintSettings";
+import { useData, message } from "../../api/useData";
 import api from "../../api/axios";
-
-function QrScanner({ onScan, onError }) {
-  const handlers = useRef({onScan, onError});
-  useEffect(() => { handlers.current = {onScan, onError}; }, [onScan, onError]);
-  useEffect(() => {
-    let closed = false;
-    let decoded = false;
-    const scanner = new Html5Qrcode("secureprint-qr-reader");
-    const started = Promise.resolve().then(async () => {
-      if (closed) return;
-      try {
-        await scanner.start({ facingMode: "environment" }, { fps: 10, qrbox: 250 }, text => {
-          if (!closed && !decoded) { decoded = true; handlers.current.onScan(text); }
-        }, () => {});
-      } catch {
-        if (!closed) handlers.current.onError("Camera unavailable. Allow camera access or enter the token manually.");
-      }
-    });
-    return () => {
-      closed = true;
-      started.then(async () => {
-        if (scanner.isScanning) await scanner.stop();
-      }).catch(() => {});
-    };
-  }, []);
-
-  return (
-    <div
-      id="secureprint-qr-reader"
-      className="w-full overflow-hidden rounded-xl"
-    />
-  );
-}
-
+const Scanner = lazy(() => import("./QrScanner"));
 export default function ScanToken() {
-
-
-  const [mode, setMode] = useState("manual");
-  const [devices, setDevices] = useState([]);
-  const [device, setDevice] = useState("");
-  const [settings,setSettings]=useState("DEFAULT/DEFAULT/DEFAULT/ALL");
-  const [copies, setCopies] = useState(1);
-  const [token, setToken] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
-  const [success, setSuccess] = useState(null);
-  const [scannerError, setScannerError] = useState("");
-
-  useEffect(() => {
-    api.get("/shop/devices").then(({data}) => setDevices(data))
-      .catch(() => setError("Unable to load registered printers."));
-  }, []);
-  const handleScan = (decodedText) => {
-    setToken(decodedText.trim());
-    setMode("manual");
-    setScannerError("");
-    setError("");
-  };
-
-  const handleScannerError = (message) => {
-    setScannerError(message);
-  };
-
-  const submitRequest = async (e) => {
+  const q = useData("/shop/devices");
+  const [scan, camera] = useState(false),
+    [token, enter] = useState(""),
+    [device, select] = useState(""),
+    [copies, count] = useState(1),
+    [settings, update] = useState("DEFAULT/DEFAULT/DEFAULT/ALL");
+  const [error, fail] = useState(""),
+    [busy, wait] = useState(false),
+    [job, saved] = useState(null);
+  async function submit(e) {
     e.preventDefault();
-
-    if (!token.trim()) {
-      setError("Please scan a QR code or enter an access token.");
-      return;
-    }
-
-    setLoading(true);
-    setError("");
-    setSuccess(null);
-
+    wait(true);
+    fail("");
     try {
-      const response = await api.post("/requests", {
+      const r = await api.post("/requests", {
         token: token.trim(),
+        device,
+        copies: Number(copies),
+        settings,
         type: "PRINT",
-        copies: Number(copies), device, settings,
       });
-
-      setSuccess(response.data);
-      setToken("");
-    } catch (err) {
-      console.error("Print request failed:", err);
-
-      setError(
-        err.response?.data?.message ||
-        err.response?.data?.detail ||
-        "Unable to submit the print request. Please check the token and try again."
-      );
+      saved(r.data);
+      enter("");
+    } catch (e) {
+      fail(message(e));
     } finally {
-      setLoading(false);
+      wait(false);
     }
-  };
-
+  }
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
-
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-slate-800">
-          Scan QR / Enter Token
-        </h1>
-
-        <p className="mt-1 text-sm text-slate-500">
-          Scan the customer's secure access QR code or manually enter
-          their access token to request printing.
-        </p>
-      </div>
-
-      {/* Success Message */}
-      {success && (
-        <div className="rounded-xl border border-green-200 bg-green-50 p-5">
-          <div className="flex items-start gap-3">
-            <CheckCircle2
-              className="mt-1 text-green-600"
-              size={23}
-            />
-
-            <div className="flex-1">
-              <h3 className="font-semibold text-green-800">
-                Print request submitted!
-              </h3>
-
-              <p className="mt-1 text-sm text-green-700">
-                Your request has been sent to the document owner.
-                Wait for their approval before releasing the document.
-              </p>
-
-              <p className="mt-2 break-all text-xs text-green-700">
-                Request ID: {success.id}
-              </p>
-
-              <Link
-                to="/shop/requests"
-                className="mt-4 inline-flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+    <>
+      <Title
+        title="Start a print request"
+        detail="Use the customer’s code and match their print settings."
+      />
+      <div className="split">
+        {job ? (
+          <section className="panel stack">
+            <p role="status" className="note">
+              {job.status === "APPROVED"
+                ? "Approved in advance. This job is ready to send."
+                : "Request sent. Wait for the owner to approve it."}
+            </p>
+            <Job job={job} />
+            <div className="between">
+              <button
+                onClick={() => {
+                  saved(null);
+                  count(1);
+                  update("DEFAULT/DEFAULT/DEFAULT/ALL");
+                  select("");
+                }}
               >
-                View Requests
-                <ArrowRight size={16} />
+                New request
+              </button>
+              <Link
+                className="btn primary"
+                to={job.status === "APPROVED" ? "/shop/approved-jobs" : "/shop/requests"}
+              >
+                {job.status === "APPROVED" ? "View print jobs" : "Track requests"}
               </Link>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* Main Card */}
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-
-        {/* Mode Selector */}
-        <div className="grid grid-cols-2 border-b border-slate-200">
-          <button
-            type="button"
-            onClick={() => {
-              setMode("scan");
-              setScannerError("");
-              setError("");
-            }}
-            className={`flex items-center justify-center gap-2 p-4 text-sm font-semibold transition ${
-              mode === "scan"
-                ? "border-b-2 border-blue-600 bg-blue-50 text-blue-600"
-                : "text-slate-500 hover:bg-slate-50"
-            }`}
-          >
-            <ScanQrCode size={19} />
-            Scan QR Code
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setMode("manual")}
-            className={`flex items-center justify-center gap-2 p-4 text-sm font-semibold transition ${
-              mode === "manual"
-                ? "border-b-2 border-blue-600 bg-blue-50 text-blue-600"
-                : "text-slate-500 hover:bg-slate-50"
-            }`}
-          >
-            <Keyboard size={19} />
-            Enter Token
-          </button>
-        </div>
-
-        <div className="space-y-6 p-5 sm:p-8">
-
-          {/* QR Scanner */}
-          {mode === "scan" && (
-            <div className="space-y-4">
-              <div className="text-center">
-                <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  <Camera size={27} />
-                </div>
-
-                <h2 className="font-semibold text-slate-800">
-                  Scan Customer QR Code
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Allow camera access and position the QR code
-                  inside the scanning area.
-                </p>
-              </div>
-
-              <div className="mx-auto max-w-md overflow-hidden rounded-xl border border-slate-200 bg-slate-50 p-3">
-                <QrScanner
-                  onScan={handleScan}
-                  onError={handleScannerError}
-                />
-              </div>
-
-              {scannerError && (
-                <div className="flex items-start gap-2 rounded-lg bg-amber-50 p-3 text-sm text-amber-700">
-                  <CameraOff size={18} className="shrink-0" />
-                  {scannerError}
-                </div>
-              )}
-
-              <p className="text-center text-xs text-slate-400">
-                Camera access generally requires localhost or HTTPS.
-              </p>
-            </div>
-          )}
-
-          {/* Manual Token */}
-          {mode === "manual" && (
-            <form onSubmit={submitRequest} className="space-y-5">
-              <label>Workstation printer <select required value={device} onChange={e => setDevice(e.target.value)}>
-                <option value="">Select a registered printer</option>
-                {devices.map(d => <option key={d.id} value={d.id}>{d.printer} ({d.id.slice(0,8)}) · {d.online ? "online" : "awaiting heartbeat"}</option>)}
-              </select></label>
-              <DocumentPreview key={token.trim()} token={token.trim()}/>
-              <PrintSettings value={settings} onChange={setSettings}/>
-                          <label>Copies <input required type="number" min="1" max="999" value={copies} onChange={e => setCopies(e.target.value)} /></label>
-
-              <div className="text-center">
-                <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600">
-                  <Keyboard size={27} />
-                </div>
-
-                <h2 className="font-semibold text-slate-800">
-                  Enter Access Token
-                </h2>
-
-                <p className="mt-1 text-sm text-slate-500">
-                  Enter the secure token provided by the customer
-                  or obtained by scanning their QR code.
-                </p>
-              </div>
-
-              <div>
-                <label className="mb-2 block text-sm font-medium text-slate-700">
-                  Customer Access Token
-                </label>
-
-                <textarea
-                  value={token}
-                  onChange={(e) => {
-                    setToken(e.target.value);
-                    setError("");
-                  }}
-                  placeholder="Paste or enter access token here..."
-                  rows={4}
-                  className="w-full resize-none rounded-lg border border-slate-300 p-4 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100"
-                />
-
-                <p className="mt-2 text-xs text-slate-400">
-                  Keep the access token private. Do not share it with
-                  unauthorized people.
-                </p>
-              </div>
-
-              {error && (
-                <div className="flex items-start gap-2 rounded-lg bg-red-50 p-3 text-sm text-red-700">
-                  <AlertCircle size={18} className="shrink-0" />
-                  {error}
-                </div>
-              )}
-
+          </section>
+        ) : (
+          <form className="panel stack" onSubmit={submit}>
+            <div className="actions">
               <button
-                type="submit"
-                disabled={loading || !token.trim()}
-                className="flex w-full items-center justify-center gap-2 rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                type="button"
+                aria-pressed={!scan}
+                className={!scan ? "primary" : ""}
+                onClick={() => {
+                  camera(false);
+                  fail("");
+                }}
               >
-                {loading ? (
-                  <>
-                    <Loader2 size={19} className="animate-spin" />
-                    Submitting Request...
-                  </>
-                ) : (
-                  <>
-                    <PrinterIcon />
-                    Submit Print Request
-                  </>
-                )}
+                <Keyboard size={17} />
+                Enter code
               </button>
-            </form>
-          )}
-
-          {/* QR scan result */}
-          {mode === "scan" && token && (
-            <div className="rounded-lg border border-green-200 bg-green-50 p-4">
-              <p className="flex items-center gap-2 text-sm font-semibold text-green-700">
-                <CheckCircle2 size={18} />
-                QR code scanned successfully
-              </p>
-
-              <p className="mt-2 break-all text-xs text-green-700">
-                Token captured. Switch to Enter Token to submit your request.
-              </p>
+              <button
+                type="button"
+                aria-pressed={scan}
+                className={scan ? "primary" : ""}
+                onClick={() => {
+                  camera(true);
+                  fail("");
+                }}
+              >
+                <ScanQrCode size={17} />
+                Scan QR Code
+              </button>
             </div>
-          )}
-        </div>
+            {scan ? (
+              <Suspense fallback={<p role="status">Starting camera…</p>}>
+                <Scanner
+                  onScan={(t) => {
+                    enter(t.trim());
+                    camera(false);
+                    fail("");
+                  }}
+                  onError={(e) => {
+                    fail(e);
+                    camera(false);
+                  }}
+                />
+              </Suspense>
+            ) : (
+              <>
+                <label>
+                  Customer code
+                  <textarea
+                    rows={2}
+                    required
+                    placeholder="Enter the manual code or QR token"
+                    value={token}
+                    onChange={(e) => enter(e.target.value)}
+                  />
+                </label>
+                {token.trim() && <DocumentPreview key={token} token={token.trim()} />}
+              </>
+            )}
+            <State
+              query={q}
+              empty={!q.data?.length && "No registered printer. Contact your administrator."}
+            >
+              <div className="pair">
+                <label>
+                  Workstation printer
+                  <select required value={device} onChange={(e) => select(e.target.value)}>
+                    <option value="">Select a printer</option>
+                    {q.data?.map((d) => (
+                      <option value={d.id} key={d.id}>
+                        {d.printer} · {d.online ? "Online" : "Offline"} · {d.id.slice(0, 8)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <Copies value={copies} onChange={count} />
+              </div>
+            </State>
+            <PrintSettings value={settings} onChange={update} />
+            {error && <p role="alert">{error}</p>}
+            <button className="primary" disabled={busy || scan || !token.trim() || !device}>
+              {busy ? "Sending…" : "Submit print request"}
+            </button>
+          </form>
+        )}
+        <aside className="stack">
+          <Notice>
+            <strong>Print without a download</strong>
+            <p className="mt-1">
+              Only the enrolled workstation receives the print file. A first-page preview needs
+              permission from the owner.
+            </p>
+          </Notice>
+          <section className="panel stack">
+            <div className="between">
+              <h2>Workstations</h2>
+              <Reload query={q} />
+            </div>
+            <State query={q} empty={!q.data?.length && "No workstations enrolled."}>
+              {q.data?.map((d) => (
+                <div key={d.id}>
+                  <strong>{d.printer}</strong>
+                  <p className="muted">
+                    {d.online ? "Online" : "Offline"} · {d.id.slice(0, 8)}
+                  </p>
+                </div>
+              ))}
+            </State>
+          </section>
+        </aside>
       </div>
-
-      {/* Security Notice */}
-      <div className="flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4">
-        <AlertCircle
-          size={21}
-          className="mt-0.5 shrink-0 text-blue-600"
-        />
-
-        <div>
-          <h3 className="text-sm font-semibold text-blue-800">
-            Secure Printing Notice
-          </h3>
-
-          <p className="mt-1 text-xs leading-5 text-blue-700">
-            Submitting a request does not authorize document release.
-            The document owner must approve the request first.
-            Document content is not displayed on this page.
-          </p>
-        </div>
-      </div>
-
-      <div className="flex justify-end">
-        <Link
-          to="/shop/dashboard"
-          className="text-sm text-slate-500 hover:text-blue-600"
-        >
-          Back to Dashboard
-        </Link>
-      </div>
-    </div>
+    </>
   );
-}
-
-function PrinterIcon() {
-  return <RefreshCw size={18} />;
 }
