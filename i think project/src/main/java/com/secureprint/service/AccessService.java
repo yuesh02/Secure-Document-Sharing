@@ -85,7 +85,7 @@ public class AccessService {
                 .orElseThrow(this::notFoundUser);
         AccessPolicy policy=policyService.resolveToken(token);
         guard.check(policy,PolicyAction.PRINT);
-        if(!policy.isShopPreview()) throw violation(ErrorCode.FORBIDDEN,"Shop preview is disabled");
+        if(!policy.isShopPreview() || policies.previewAuthorizations(policy.getId(),shopId)==0) throw violation(ErrorCode.FORBIDDEN,"Shop preview is disabled");
         Document document=policy.getDocument();
         var version=versions.findByDocumentAndStatus(document,VersionStatus.ACTIVE).orElseThrow(this::notFoundVersion);
         var key=keys.findById(document.getId()).orElseThrow(this::notFoundKey);

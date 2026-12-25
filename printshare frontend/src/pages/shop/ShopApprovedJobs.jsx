@@ -87,7 +87,7 @@ export default function ShopApprovedJobs() {
 
       {releaseMessage && <p role="alert">{releaseMessage}</p>}
       {deliveries.length > 0 && <section className="rounded-xl border bg-white p-4"><h2>Recent printer deliveries</h2>
-        {deliveries.map(item=><p key={item.id} className="text-sm">{item.id} · {item.state === "SPOOLED" ? "Submitted to printer" : item.state}</p>)}</section>}
+        {deliveries.map(item=><p key={item.id} className="text-sm">{item.id} · {item.state === "REISSUE_REQUESTED" ? "Reissue requested. A new owner authorization is required." : item.state === "SPOOLED" ? "Submitted to printer" : item.state}</p>)}</section>}
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>

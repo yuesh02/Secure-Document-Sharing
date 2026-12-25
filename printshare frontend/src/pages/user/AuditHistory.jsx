@@ -17,7 +17,8 @@ const actionLabels = {
   UPLOAD: "Document Uploaded",
   POLICY_CREATED: "Security Policy Created",
   POLICY_REVOKED: "Policy Revoked",
-  PRINT: "Document Printed",
+  PRINT: "Sent to printer",
+  PRINT_RELEASED: "Sent to printer",
   DOCUMENT_DELETED: "Document Deleted",
 };
 

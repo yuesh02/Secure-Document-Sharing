@@ -4,6 +4,22 @@ import com.secureprint.entity.Document;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 public interface AccessPolicyRepository extends JpaRepository<AccessPolicy, UUID> {
+    boolean existsByDocument(Document document);
+
+    // A grant is consumed when the exact request is created. Manual approval
+    // also binds a shop, but a pending request never confers preview rights.
+    @org.springframework.data.jpa.repository.Query(value = """
+        SELECT COUNT(*) FROM sp_print_devices d
+        WHERE d.shop_id=:shop AND d.revoked=false AND (
+            EXISTS (SELECT 1 FROM sp_exact_print_grants g
+                    WHERE g.policy_id=:policy AND g.device_id=d.id)
+            OR (NOT EXISTS (SELECT 1 FROM sp_exact_print_grants g WHERE g.policy_id=:policy)
+                AND EXISTS (SELECT 1 FROM sp_action_requests r
+                    WHERE r.policy_id=:policy AND r.requested_by=:shop AND r.type='PRINT'
+                    AND r.status='APPROVED' AND r.authorized_device=d.id)))
+        """, nativeQuery=true)
+    long previewAuthorizations(UUID policy, Long shop);
+
     java.util.Optional<AccessPolicy> findByManualHash(byte[] hash);
     void deleteAllByDocument(Document document);
     java.util.Optional<AccessPolicy> findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(Document document);

@@ -93,6 +93,30 @@ await shop.goto(portal+'/shop/approved-jobs');
 await shop.getByRole('button',{name:'Send to printer'}).click();
 await shop.getByText(/Queued for two minutes/).waitFor();
 console.log('Shop dispatched the job approved by its owner to the enrolled workstation.');
+if (process.env.PRINTSHARE_DISPOSABLE === '1') {
+  // Simulate an uncertain callback from the test runner, outside the browser.
+  const headers={'X-Device-Secret':device.secret};
+  const release=await fetch(base+'/agent/claim',{method:'POST',headers});
+  const job=release.headers.get('X-Job-Id');
+  if(!release.ok || !job) throw Error('Test device did not receive the job');
+  await release.arrayBuffer();
+  const result=await fetch(base+'/agent/jobs/'+job+'/result',{
+    method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({submitted:false})
+  });
+  if(!result.ok) throw Error('Test device could not report uncertain delivery');
+  await admin.getByRole('button',{name:'Resolve printer delivery'}).click();
+  const dialog=admin.getByRole('dialog');
+  await dialog.getByRole('combobox').selectOption(job);
+  await dialog.getByRole('textbox').fill('Test queue checked. No replacement required.');
+  await dialog.getByLabel('Close without reissue').check();
+  await dialog.getByRole('button',{name:'Save decision'}).click();
+  await dialog.waitFor({state:'hidden'});
+  await admin.goto(portal+'/admin/documents');
+  await admin.getByText('sample.pdf',{exact:true}).first().waitFor();
+  await user.goto(portal+'/user/audit');
+  await user.getByText('Sent to printer',{exact:true}).first().waitFor();
+  console.log('Admin resolution dialog, document list and owner audit rendered in browser.');
+}
 }finally{await browser.close();}
 })().catch(e=>{console.error(e.message);process.exitCode=1;});
 

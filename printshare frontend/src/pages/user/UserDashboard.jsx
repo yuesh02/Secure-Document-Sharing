@@ -63,7 +63,7 @@ export default function UserDashboard() {
       {jobs.map(job => <article key={job.transactionId} className="border-t border-slate-100 py-4">
         <strong className="break-all">{job.filename}</strong>
         <p>{job.shop} · {job.printer} · {job.copies} {job.copies === 1 ? "copy" : "copies"}</p>
-        <p className="text-sm text-slate-600">{job.status === "SPOOLED" ? "Submitted to printer" : job.status.replaceAll("_", " ")} · {job.remaining} remaining</p>
+        <p className="text-sm text-slate-600">{job.status === "REISSUE_REQUESTED" ? "Reissue requested. A new owner authorization is required." : job.status === "SPOOLED" ? "Submitted to printer" : job.status.replaceAll("_", " ")} · {job.remaining} remaining</p>
       </article>)}
       <Link className="mt-4 inline-block text-blue-700" to="/user/audit">View audit history</Link>
     </section>

@@ -18,6 +18,11 @@ public class AuditQueryService {
         this.audits=audits; this.documents=documents;
     }
     @Transactional(readOnly=true)
+    public AuditPageResponse history(Long ownerId, int page, int size) {
+        return toPage(audits.findByDocumentOwnerIdOrderByTimestampDesc(ownerId, pageable(page,size)));
+    }
+
+    @Transactional(readOnly=true)
     public AuditPageResponse forOwner(Long ownerId, UUID documentId, int page, int size) {
         if (!documents.findByIdAndOwnerId(documentId, ownerId).isPresent()) {
             throw new PolicyViolationException(ErrorCode.NOT_FOUND, "Document not found");

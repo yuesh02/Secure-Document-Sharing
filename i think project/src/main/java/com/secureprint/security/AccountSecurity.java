@@ -35,9 +35,21 @@ public class AccountSecurity {
     public AccountSecurity(JdbcTemplate db,UserRepository users,PasswordEncoder passwords,ObjectMapper json,Clock clock) {
         this.db=db;this.users=users;this.passwords=passwords;this.json=json;this.clock=clock;
     }
+    @jakarta.annotation.PostConstruct
+    void checkAdminMfa() {
+        var log = org.slf4j.LoggerFactory.getLogger(AccountSecurity.class);
+        if (mfa.isEmpty()) {
+            log.warn("ADMIN MFA DISABLED: no SECUREPRINT_ADMIN_TOTP_HEX configured. Administrator login requires only a password.");
+            return;
+        }
+        if (adminEmail.isBlank() || !mfa.matches("(?i)([0-9a-f]{2}){20,}"))
+            throw new IllegalStateException("Admin MFA requires ADMIN_EMAIL and at least 20 whole bytes encoded as hex");
+        log.info("Admin MFA enabled. Administrator login requires an authenticator code.");
+    }
+
     public boolean accepts(User user,String code) {
         if(user.getRole()!=Role.ADMIN) return !verifyEmail || user.isEmailVerified();
-        if(mfa.isBlank()) return true;
+        if(mfa.isEmpty()) return true;
         if(!user.getEmail().equalsIgnoreCase(adminEmail) || code==null || !code.matches("[0-9]{6}"))return false;
         long step=clock.instant().getEpochSecond()/30;
         for(long candidate=step-1;candidate<=step+1;candidate++){

@@ -80,6 +80,8 @@ public class DocumentService {
     @Transactional
     public void delete(Long ownerId, UUID documentId) {
         Document document = findOwned(ownerId, documentId);
+        if (versions.unresolvedDeliveries(documentId) > 0)
+            throw new com.secureprint.exception.ConflictException("Wait for printer confirmation or administrator review before deleting");
         try {
             for (DocumentVersion version : versions.findAllByDocument(document)) versions.enqueueDeletion(version.getEncryptedPath());
             requests.deleteAllByDocument(document);

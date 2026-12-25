@@ -101,10 +101,23 @@ public class DeviceJobs {
         return db.query("SELECT j.id,CASE WHEN j.state='QUEUED' AND j.expires_at<=CURRENT_TIMESTAMP THEN 'EXPIRED' WHEN j.state='CLAIMED' AND j.updated_at<CURRENT_TIMESTAMP - INTERVAL 5 MINUTE THEN 'OUTCOME_UNKNOWN' ELSE j.state END FROM sp_device_jobs j JOIN sp_print_devices d ON d.id=j.device_id WHERE d.shop_id=? ORDER BY j.updated_at DESC LIMIT 20",
                 (r,n)->new Job(r.getString(1),r.getString(2)),shop);
     }
+    public record Review(String id, String shop, String printer, int copies, java.time.Instant updated) {}
+
+    public List<Review> awaitingReview() {
+        return db.query("""
+                SELECT j.id,u.name,r.authorized_printer,r.copies,j.updated_at
+                FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id
+                JOIN sp_users u ON u.id=r.requested_by
+                WHERE j.state IN ('FAILED','OUTCOME_UNKNOWN')
+                   OR (j.state='CLAIMED' AND j.updated_at<CURRENT_TIMESTAMP - INTERVAL 5 MINUTE)
+                ORDER BY j.updated_at
+                """,(r,n)->new Review(r.getString(1),r.getString(2),r.getString(3),r.getInt(4),r.getTimestamp(5).toInstant()));
+    }
+
     @Transactional
     public void reconcile(long actor,UUID job,boolean reissue,String reason) {
-        if (reissue) throw new ConflictException("A replacement requires a new owner-authorized allowance");
-        String state="RESOLVED";
+        // Review closes the uncertain delivery. Only the owner may grant new copies.
+        String state=reissue ? "REISSUE_REQUESTED" : "RESOLVED";
         int changed=db.update("""
                 UPDATE sp_device_jobs SET state=?,updated_at=CURRENT_TIMESTAMP
                 WHERE id=? AND (state IN ('FAILED','OUTCOME_UNKNOWN') OR

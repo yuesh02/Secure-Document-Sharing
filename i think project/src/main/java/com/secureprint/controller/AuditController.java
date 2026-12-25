@@ -11,6 +11,14 @@ import org.springframework.web.bind.annotation.*;
 public class AuditController {
     private final AuditQueryService audits;
     public AuditController(AuditQueryService audits) { this.audits=audits; }
+    @GetMapping("/audit")
+    @PreAuthorize("hasRole('USER')")
+    public AuditPageResponse ownerAudit(@AuthenticationPrincipal Long ownerId,
+                                        @RequestParam(defaultValue="0") int page,
+                                        @RequestParam(defaultValue="20") int size) {
+        return audits.history(ownerId, page, size);
+    }
+
     @GetMapping("/documents/{id}/audit")
     @PreAuthorize("hasRole('USER')")
     public AuditPageResponse documentAudit(@AuthenticationPrincipal Long ownerId, @PathVariable UUID id,

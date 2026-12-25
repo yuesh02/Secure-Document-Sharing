@@ -18,9 +18,10 @@ public class CleanupJob {
     }
     @Scheduled(fixedRateString = "${app.cleanup.interval-ms:60000}")
     public void run() {
-        for (Document document : documents.findDocumentsForCleanup(Instant.now(clock))) {
+        Instant now = clock.instant();
+        for (Document document : documents.findDocumentsForCleanup(now, now.minus(CleanupService.ABANDONED_AFTER))) {
             try {
-                cleanup.cleanup(document);
+                cleanup.cleanupCandidate(document.getId());
             } catch (RuntimeException failure) {
                 cleanup.logFailure(document, failure);
             }

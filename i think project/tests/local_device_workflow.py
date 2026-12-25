@@ -42,18 +42,28 @@ policy=post(f"/documents/{doc}/policy",owner,allowedActions=["PRINT"],maxPrintCo
 token=policy["manualCode"]
 assert len(token)==16 and token!=policy["token"]
 assert call("GET",f"/policies/{policy['id']}/qr",owner).content.startswith(b"\x89PNG")
-def preview():
-    return requests.post(base+"/requests/preview",json={"token":token},headers={"Authorization":"Bearer "+shop},timeout=10)
+admin_docs=call("GET","/admin/documents?page=0&size=20",admin).json()["content"]
+assert any(row["id"]==doc for row in admin_docs)
+_,stranger=account("USER")
+history=call("GET","/audit",owner).json()["content"]
+assert history and all(event["documentId"]==doc for event in history)
+assert call("GET","/audit",stranger).json()["totalElements"]==0
+print("Admin documents and owner-only audit passed.")
+def preview(actor=shop):
+    return requests.post(base+"/requests/preview",json={"token":token},headers={"Authorization":"Bearer "+actor},timeout=10)
 assert preview().status_code==403
 post(f"/policies/{policy['id']}/preview-setting",owner,enabled=True)
+assert preview().status_code==403
+printer="Microsoft Print to PDF"
+device=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
+post(f"/policies/{policy['id']}/exact-grant",owner,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1")
+_,wrong_shop=account("PRINT_SHOP")
+assert preview(wrong_shop).status_code==403
 image=preview()
 assert image.ok and image.content.startswith(b"\x89PNG") and "no-store" in image.headers["Cache-Control"]
 post(f"/policies/{policy['id']}/preview-setting",owner,enabled=False)
 assert preview().status_code==403
-print("Verified default denial, opt-in PNG and denial after opt-out.")
-printer="Microsoft Print to PDF"
-device=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
-post(f"/policies/{policy['id']}/exact-grant",owner,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1")
+print("Verified default, unassigned and other shop denial, chosen shop PNG and opt-out.")
 request=post("/requests",shop,type="PRINT",token=token,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1").json()
 assert request["status"]=="APPROVED" and request["copies"]==2
 rid=request["id"]
@@ -96,7 +106,12 @@ delivery=post(f"/requests/{req}/dispatch",shop,device=device["id"]).json()["id"]
 headers={"X-Device-Secret":device["secret"]}
 assert requests.post(base+"/agent/claim",headers=headers,timeout=20).status_code==200
 assert requests.post(base+f"/agent/jobs/{delivery}/result",headers=headers,json={"submitted":False},timeout=10).ok
-post(f"/admin/device-jobs/{delivery}/resolve",admin,reissue=False,reason="Synthetic ambiguous outcome reviewed")
+assert any(j["id"]==delivery for j in call("GET","/admin/device-jobs/review",admin).json())
+time.sleep(3)
+assert not next(r for r in call("GET","/owners/me/print-receipts",owner).json() if r["filename"]=="recovery.pdf")["cleanupComplete"]
+post(f"/admin/device-jobs/{delivery}/resolve",admin,reissue=True,reason="Synthetic ambiguous outcome reviewed")
+receipt=next(r for r in call("GET","/owners/me/print-receipts",owner).json() if r["filename"]=="recovery.pdf")
+assert receipt["status"]=="REISSUE_REQUESTED" and receipt["remaining"]==0
 pending=call("GET","/owners/me/pending-requests",owner).json()["content"]
 assert not any(r["documentId"]==other and r["id"]!=req and r["status"]=="PENDING" for r in pending)
 second=requests.post(base+f"/admin/device-jobs/{delivery}/resolve",headers={"Authorization":"Bearer "+admin},
@@ -104,6 +119,13 @@ second=requests.post(base+f"/admin/device-jobs/{delivery}/resolve",headers={"Aut
 assert second.status_code==409
 call("DELETE",f"/admin/print-devices/{device['id']}",admin)
 assert requests.post(base+"/agent/claim",headers=headers,timeout=10).status_code==401
+if os.environ.get("PRINTSHARE_DISPOSABLE"):
+    revoked=upload("revoked-case.pdf","application/pdf",editable_pdf())
+    rule=post(f"/documents/{revoked}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15).json()
+    call("POST",f"/policies/{rule['id']}/revoke",owner)
+    upload("abandoned-case.pdf","application/pdf",editable_pdf())
+    exp=upload("expired-case.pdf","application/pdf",editable_pdf())
+    post(f"/documents/{exp}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15)
 post("/auth/sessions/revoke",owner)
 assert requests.get(base+"/documents",headers={"Authorization":"Bearer "+owner},timeout=10).status_code==401
 print("Mixed policy rejected, failed delivery reconciled exactly once, device and account sessions revoked.")

@@ -1,4 +1,5 @@
 
+import DeliveryReview from "./DeliveryReview";
 import { useCallback, useEffect, useState } from "react";
 import {
   Search,
@@ -62,16 +63,6 @@ export default function PrintShops() {
       const response = await api.post("/admin/print-devices", { shopId: shop.id, printer: printer.trim() });
       setPairing(response.data);
     } catch (error) { toast.error(error.response?.data?.message || "Registration failed"); }
-  }
-  async function resolveJob() {
-    const id=window.prompt("Job ID from the shop’s delivery history");
-    if (!id?.trim()) return;
-    const reason=window.prompt("Record the printer-queue check and the operator’s findings");
-    if (!reason?.trim()) return;
-    try {
-      await api.post(`/admin/device-jobs/${encodeURIComponent(id.trim())}/resolve`, {reissue:false,reason});
-      toast.success("Delivery marked resolved");
-    } catch(e) { toast.error(e.response?.data?.message || "Unable to resolve delivery"); }
   }
   async function revokeDevice() {
     const id=window.prompt("Registered device ID to revoke");
@@ -149,7 +140,7 @@ export default function PrintShops() {
 
   return (
     <div className="space-y-6">
-      <div className="flex gap-4"><button onClick={resolveJob}>Resolve printer delivery</button><button onClick={revokeDevice}>Revoke device</button></div>
+      <div className="flex gap-4"><DeliveryReview/><button onClick={revokeDevice}>Revoke device</button></div>
       {pairing && <section className="rounded border bg-white p-4"><h2>Workstation pairing secret</h2>
         <p>Enter this secret in the local print agent.</p><p>Device ID: {pairing.id}</p><code>{pairing.secret}</code>
         <button className="ml-4" onClick={() => setPairing(null)}>Dismiss</button></section>}

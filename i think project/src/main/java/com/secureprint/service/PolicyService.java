@@ -43,7 +43,9 @@ public class PolicyService {
 
     @Transactional
     public PolicyResponse create(Long ownerId, UUID documentId, PolicyRequest request) {
-        Document document = ownedDocument(ownerId, documentId);
+        Document document = documents.lockActive(documentId)
+                .filter(d -> d.getOwner().getId().equals(ownerId))
+                .orElseThrow(() -> notFound("Document not found"));
         validate(request);
         User owner = users.findById(ownerId).orElseThrow(() -> notFound("Owner not found"));
         policies.findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(document).ifPresent(old -> {

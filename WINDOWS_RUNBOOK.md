@@ -1,5 +1,23 @@
 # Run PrintShare on this Windows PC
 
+## Administrator authenticator setup
+
+The API logs **ADMIN MFA DISABLED** at startup when no authenticator secret is set. In that mode, the code field does not protect administrator sign-in. The demo profile now inherits the same external settings as the normal profile. It supplies no password, signing secret or encryption key. Never reuse the former demo keys. Preserve the keys needed to read existing files until those files have been migrated.
+
+For the single configured administrator, use a trusted authenticator with time-based codes (SHA-1, six digits, 30 seconds). Generate a random 20-byte or longer secret in a trusted password manager. Enroll the authenticator with the Base32 representation and store the **same bytes** as hexadecimal in the API environment. Keep both representations private. To convert a Base32 enrollment key without printing it, run this in the API terminal before Start-Local.ps1.
+
+```powershell
+$env:ADMIN_EMAIL = Read-Host 'Existing administrator email'
+$env:SECUREPRINT_ADMIN_TOTP_HEX = python -c "import base64,getpass; s=''.join(getpass.getpass('Authenticator Base32 key: ').split()).upper().rstrip('='); print(base64.b32decode(s+'='*(-len(s)%8)).hex())"
+if ($LASTEXITCODE -ne 0 -or $env:SECUREPRINT_ADMIN_TOTP_HEX -notmatch '^([a-fA-F0-9]{2}){20,}$') { throw 'Invalid authenticator key. Stop before launching.' }
+```
+
+For first-time seeding, also set ADMIN_PASSWORD privately before starting the API. Existing users are not reset by the seeder. Keep the same secret in protected configuration for each restart. Confirm the startup message **Admin MFA enabled**. Sign in with the configured email, password and a fresh code. A reused code is rejected. Keep both clocks synchronized. If the startup warning appears unexpectedly, stop the service and correct its environment before accepting sign-ins.
+
+## Temporary PDF lifecycle
+
+New temporary PDFs with no policy are abandoned after 24 hours. Revocation, expiry or exhausted copies close access. The cleanup task removes the key and queues encrypted files for deletion, with retries. Unconfirmed releases wait for review. Earlier non-temporary documents retain their original retention treatment. A reissue request on the receipt requires new authorization from the owner and never restores spent copies. A virtual printer output PDF is separate from server storage.
+
 Open http://localhost:3000/login for the User, Print Shop and Admin portals. The account role selects the dashboard. These commands assume the existing secure_print MySQL database, saved Windows credentials and enrolled Microsoft Print to PDF queue on this machine.
 
 ## 1. Check prerequisites

@@ -68,6 +68,7 @@ with tempfile.TemporaryDirectory() as tmp:
                        APP_MASTER_KEY=base64.b64encode(os.urandom(32)).decode(), STORAGE_DIRECTORY=tmp+"/storage",
                        SECUREPRINT_APPROVED_PRINTERS="Microsoft Print to PDF", CLEANUP_INTERVAL_MS="2000",
                        SECURE_PRINT_API_URL=f"http://127.0.0.1:{api_port}", SECURE_PRINT_PDF_OUTPUT=tmp+"/output")
+            env["SECUREPRINT_ADMIN_TOTP_HEX"] = ""
             with tempfile.TemporaryFile() as log:
                 # Terminate the JVM itself, even when PATH points at Oracle's Windows launcher.
                 java = "java"
@@ -89,6 +90,22 @@ with tempfile.TemporaryDirectory() as tmp:
                         except requests.ConnectionError: pass
                         time.sleep(1)
                     subprocess.run([sys.executable,"tests/local_device_workflow.py"],cwd=root,env=env,check=True,timeout=240)
+                    # Age only our synthetic fixtures on the private server.
+                    sql("""USE workflow;
+                        UPDATE sp_documents SET uploaded_at=UTC_TIMESTAMP()-INTERVAL 25 HOUR WHERE filename='abandoned-case.pdf';
+                        UPDATE sp_access_policies p JOIN sp_documents d ON p.document_id=d.id
+                        SET p.expiry_timestamp=UTC_TIMESTAMP()-INTERVAL 1 MINUTE WHERE d.filename='expired-case.pdf';""")
+                    for attempt in range(30):
+                        cleaned=sql("""USE workflow; SELECT COUNT(*) FROM sp_documents d
+                            LEFT JOIN sp_document_keys k ON k.document_id=d.id
+                            WHERE d.filename IN ('expired-case.pdf','abandoned-case.pdf','revoked-case.pdf')
+                            AND d.deleted AND k.document_id IS NULL;""")
+                        if cleaned=="3" and not list(pathlib.Path(env["STORAGE_DIRECTORY"]).rglob("*.bin")):
+                            break
+                        time.sleep(1)
+                    else:
+                        raise AssertionError("Temporary files or keys were retained")
+                    print("Revoked, expired and abandoned uploads deleted with files and keys.")
                     web=root.parent/"printshare frontend"
                     env["VITE_API_BASE_URL"]=env["SECURE_PRINT_API_URL"]
                     env["TEST_PDF"]=str(next(pathlib.Path(env["SECURE_PRINT_PDF_OUTPUT"]).glob("*.pdf")))
@@ -106,6 +123,9 @@ with tempfile.TemporaryDirectory() as tmp:
                 finally:
                     app.terminate()
                     app.wait(timeout=30)
+                log.seek(0)
+                assert b"ADMIN MFA DISABLED" in log.read(), "Missing password-only startup warning"
+                print("Verified admin MFA disabled startup warning.")
     finally:
         subprocess.run(["mysqladmin", *client, "shutdown"], capture_output=True)
         proc.wait(timeout=20)

@@ -449,7 +449,7 @@ function MyDocuments() {
         {receipts?.length === 0 && <p>No releases recorded.</p>}
         {receipts?.map(r => <article key={r.transactionId} className="rounded border p-3">
           <strong>{r.filename}</strong> · {r.shop} / {r.printer} · {r.copies} copies
-          <p>{r.status === "SPOOLED" ? "Submitted to printer" : r.status} · {r.remaining} remaining · {r.accessClosed ? "Access closed" : "Access active"}</p>
+          <p>{r.status === "REISSUE_REQUESTED" ? "Reissue requested. A new owner authorization is required." : r.status === "SPOOLED" ? "Submitted to printer" : r.status} · {r.remaining} remaining · {r.accessClosed ? "Access closed" : "Access active"}</p>
           <p>{r.cleanupComplete ? "Server cleanup complete" : "Server copy retained or cleanup pending"}</p>
           <small>Receipt {r.transactionId} · Version {r.version}</small>
         </article>)}
@@ -630,7 +630,7 @@ function MyDocuments() {
                           onChange={async e=>{
                             try {await api.post(`/policies/${doc.policy.id}/preview-setting`,{enabled:e.target.checked}); await loadDocuments();}
                             catch {setPageError("Could not update shop preview permission.");}
-                          }}/> Allow shop preview</label>}
+                          }}/> Allow preview for the preauthorized or approved shop</label>}
                         {grantNotice === doc.policy?.id && <p role="status">Exact job preauthorized.</p>}
                         {doc.status === "Protected" && <button onClick={() => chooseGrant(doc.policy.id)}>Preauthorize job</button>}
                         {grantPolicy && grantPolicy === doc.policy?.id && <form onSubmit={saveGrant}>
@@ -799,7 +799,7 @@ function MyDocuments() {
                     Uploaded: {uploadedDocument?.filename}
                   </div>
 
-                  <label><input type="checkbox" checked={policy.shopPreview} onChange={e=>updatePolicy("shopPreview",e.target.checked)}/> Allow shops with the code to see a watermarked first page</label>
+                  <label><input type="checkbox" checked={policy.shopPreview} onChange={e=>updatePolicy("shopPreview",e.target.checked)}/> Allow a watermarked first page only for a shop you preauthorize or approve</label>
                   <p>Printing requires an enrolled workstation and owner authorization.</p>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {policy.permissions.includes("PRINT") && (

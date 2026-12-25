@@ -22,6 +22,9 @@ public class DeviceController {
     public void revoke(@PathVariable UUID id){jobs.revoke(id);}
     @GetMapping("/shop/devices") @PreAuthorize("hasRole('PRINT_SHOP')")
     public List<DeviceJobs.Device> devices(@AuthenticationPrincipal Long shop){return jobs.devices(shop);}
+    @GetMapping("/admin/device-jobs/review") @PreAuthorize("hasRole('ADMIN')")
+    public List<DeviceJobs.Review> review(){return jobs.awaitingReview();}
+
     public record Resolution(@NotNull Boolean reissue,@NotBlank @Size(max=500) String reason){}
     @PostMapping("/admin/device-jobs/{id}/resolve") @PreAuthorize("hasRole('ADMIN')")
     public void resolve(@AuthenticationPrincipal Long admin,@PathVariable UUID id,@Valid @RequestBody Resolution r){

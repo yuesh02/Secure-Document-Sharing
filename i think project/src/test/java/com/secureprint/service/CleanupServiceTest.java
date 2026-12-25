@@ -64,6 +64,19 @@ class CleanupServiceTest {
         verify(audit, never()).recordSystem(any(), any(), anyString());
     }
 
+    @Test void recentUnsharedUploadIsRetained() {
+        service.cleanup(document);
+        verifyNoInteractions(keys, versions);
+    }
+
+    @Test void unresolvedDeliveryDelaysDeletionEvenAfterRevocation() {
+        when(policies.existsByDocument(document)).thenReturn(true);
+        when(versions.unresolvedDeliveries(document.getId())).thenReturn(1L);
+        service.cleanup(document);
+        verifyNoInteractions(keys);
+        verify(versions,never()).enqueueDeletion(anyString());
+    }
+
     private AccessPolicy policy(Instant expiry, int max, int used) {
         AccessPolicy policy = new AccessPolicy(UUID.randomUUID(), document, "token", max, null,
                 expiry, owner, Instant.now(), Set.of(PolicyAction.PRINT));

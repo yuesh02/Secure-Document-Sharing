@@ -47,7 +47,7 @@ class PolicyServiceTest {
     }
 
     @Test void invalidPolicyValuesAreRejected() {
-        when(documents.findByIdAndOwnerIdAndDeletedFalse(document.getId(), 10L)).thenReturn(Optional.of(document));
+        when(documents.lockActive(document.getId())).thenReturn(Optional.of(document));
         when(users.findById(10L)).thenReturn(Optional.of(owner));
         assertValidation(new PolicyRequest(Set.of(), null, null, 1));
         assertValidation(new PolicyRequest(Set.of(PolicyAction.PRINT), 0, null, 1));
@@ -57,7 +57,7 @@ class PolicyServiceTest {
 
     @Test void nonOwnerCannotCreateReadOrRevoke() {
         UUID policyId = UUID.randomUUID();
-        when(documents.findByIdAndOwnerIdAndDeletedFalse(document.getId(), 99L)).thenReturn(Optional.empty());
+        when(documents.lockActive(document.getId())).thenReturn(Optional.empty());
         assertCode(ErrorCode.NOT_FOUND, () -> service.create(99L, document.getId(),
                 new PolicyRequest(Set.of(PolicyAction.VIEW), null, null, 1)));
 
@@ -68,7 +68,7 @@ class PolicyServiceTest {
     }
 
     @Test void newPolicyRevokesOldAndRevokedTokenCannotResolve() {
-        when(documents.findByIdAndOwnerIdAndDeletedFalse(document.getId(), 10L)).thenReturn(Optional.of(document));
+        when(documents.lockActive(document.getId())).thenReturn(Optional.of(document));
         when(users.findById(10L)).thenReturn(Optional.of(owner));
         AccessPolicy old = new AccessPolicy(UUID.randomUUID(), document, "old-token", null, null,
                 Instant.now().plusSeconds(100), owner, Instant.now(), Set.of(PolicyAction.VIEW));
