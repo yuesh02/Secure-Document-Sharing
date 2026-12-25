@@ -15,6 +15,7 @@ const AccountSettings = lazy(() =>
 );
 
 const AccountRecovery = lazy(() => import("./pages/auth/AccountRecovery"));
+const Legal = lazy(() => import("./pages/Legal"));
 const Login = lazy(() => import("./pages/auth/Login"));
 const Register = lazy(() => import("./pages/auth/Register"));
 
@@ -65,6 +66,8 @@ function App() {
         }
       >
         <Routes>
+          <Route path="/privacy" element={<Legal privacy />} />
+          <Route path="/terms" element={<Legal />} />
           {/* PUBLIC AUTHENTICATION ROUTES */}
           <Route path="/account/reset" element={<AccountRecovery key="reset" purpose="reset" />} />
           <Route path="/account/verify" element={<AccountRecovery key="verify" purpose="verify" />} />

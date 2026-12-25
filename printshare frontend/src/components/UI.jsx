@@ -13,7 +13,7 @@ export function Brand() {
 }
 export function Title({ title, detail, children }) {
   return (
-    <div className="between mb-7">
+    <div className="between mb-7 page-heading">
       <div>
         <h1>{title}</h1>
         {detail && <p className="mt-2 text-slate-600">{detail}</p>}
@@ -154,6 +154,15 @@ export function Notice({ children }) {
     </div>
   );
 }
+export function LegalLinks() {
+  return (
+    <footer className="actions justify-center py-6 text-sm">
+      <Link to="/privacy">Privacy notice</Link>
+      <span aria-hidden>·</span>
+      <Link to="/terms">Terms of use</Link>
+    </footer>
+  );
+}
 export function AuthCard({ title, detail, children }) {
   return (
     <main className="mx-auto max-w-[490px] py-10 md:py-16 px-5">
@@ -164,6 +173,7 @@ export function AuthCard({ title, detail, children }) {
         <Title title={title} detail={detail} />
         {children}
       </section>
+      <LegalLinks />
     </main>
   );
 }

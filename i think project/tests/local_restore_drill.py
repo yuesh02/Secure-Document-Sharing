@@ -48,9 +48,16 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
     env.update(SPRING_PROFILES_ACTIVE="production", ADMIN_EMAIL="operator@example.test",
                ADMIN_PASSWORD=secrets.token_urlsafe(30), SECUREPRINT_ADMIN_TOTP_HEX=secrets.token_hex(20),
                RESEND_API_KEY="", APP_ADDITIONAL_KEYS="", APP_KEY_VERSION="1")
+    # Oracle's Windows PATH shim can leave the source JVM serving the restore port.
+    settings = subprocess.check_output(["java", "-XshowSettings:properties", "-version"],
+                                       stderr=subprocess.STDOUT, text=True)
+    java_home = next(line.split("=", 1)[1].strip() for line in settings.splitlines()
+                if line.strip().startswith("java.home ="))
+    java = Path(java_home) / "bin" / ("java.exe" if os.name == "nt" else "java")
+    jar = os.environ.get("PRINTSHARE_TEST_JAR", "target/secure-print-0.0.1-SNAPSHOT.jar")
     target=f"http://127.0.0.1:{api_port}"
     def start(schema,store):
-        a=subprocess.Popen(["java","-jar","target/secure-print-0.0.1-SNAPSHOT.jar"],env={**env,"DB_URL":f"jdbc:mysql://127.0.0.1:{mysql_port}/{schema}","STORAGE_DIRECTORY":str(store)},stdout=log,stderr=log)
+        a=subprocess.Popen([java,"-jar",jar],env={**env,"DB_URL":f"jdbc:mysql://127.0.0.1:{mysql_port}/{schema}","STORAGE_DIRECTORY":str(store)},stdout=log,stderr=log)
         try:wait_for(lambda:requests.get(target+"/documents",timeout=2).status_code==401,a)
         except BaseException:a.terminate();a.wait();raise
         return a
@@ -106,10 +113,20 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
         assert original==digests(restored/"storage")
         env.update(APP_ADDITIONAL_KEYS="2:"+base64.b64encode(secrets.token_bytes(32)).decode(),
                    APP_KEY_VERSION="2", PRINTSHARE_REWRAP_ON_START="true")
+        api_port = free_port()
+        env["SERVER_PORT"] = str(api_port)
+        target = f"http://127.0.0.1:{api_port}"
         app=start("drill_restored",restored/"storage")
+        # HTTP readiness can precede the startup runner committing key rotation.
+        def rotation_complete():
+            versions = subprocess.check_output(
+                [*cli[:-1], "SELECT DISTINCT key_version FROM drill_restored.sp_document_keys"],
+                env=env, text=True,
+            )
+            return versions.strip().splitlines()[1:] == ["2"]
+        wait_for(rotation_complete, app)
         pdf()
-        versions=subprocess.check_output([*cli[:-1],"SELECT DISTINCT key_version FROM drill_restored.sp_document_keys"],env=env,text=True)
-        assert versions.strip().splitlines()[-1]=="2"
+        assert rotation_complete()
         print("Restored document keys rewrapped to version 2 and document opened.")
         print("Encrypted backup restored into an empty database; restored account authenticated and its protected document opened.")
     finally:

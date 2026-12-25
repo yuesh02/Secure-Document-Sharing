@@ -6,14 +6,15 @@ export default function Overview({ items }) {
       {items.map(([title, count, url, Icon]) => {
         const content = (
           <>
-            <div className="between">
+            <div className="metric">
               <span className="p-2 rounded-xl bg-teal-50 text-teal-800">
                 <Icon size={20} />
               </span>
+              <span className="grow">{title}</span>
               {url && <ArrowUpRight size={17} className="text-slate-500" />}
             </div>
-            <strong className="block text-3xl mt-5 mb-1">{count}</strong>
-            <span className="muted">{title}</span>
+            <strong className="block text-3xl mt-3 tracking-tight">{count}</strong>
+
           </>
         );
         return url ? (

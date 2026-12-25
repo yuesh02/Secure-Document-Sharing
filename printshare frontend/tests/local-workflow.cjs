@@ -40,7 +40,7 @@ const { randomUUID, randomBytes } = require("node:crypto");
     }
     if (process.env.PRINTSHARE_DISPOSABLE === "1" && process.env.PRINTSHARE_SCREENSHOTS) {
       const visitor = await browser.newPage();
-      for (const route of ["login", "register", "account/reset", "account/verify"])
+      for (const route of ["login", "register", "account/reset", "account/verify", "privacy", "terms"])
         await visit(visitor, portal + "/" + route, route.replace("/", "-"));
       await visitor.close();
     }
@@ -230,7 +230,10 @@ const { randomUUID, randomBytes } = require("node:crypto");
           buffer: require("node:fs").readFileSync(process.env.TEST_PDF),
         });
       await user.getByRole("button", { name: "Upload & Continue" }).click();
-      await user.getByRole("combobox", { name: "Authorization" }).selectOption("exact");
+      await user.getByRole("radio", { name: /Review each request/ }).waitFor();
+      if (!(await user.getByRole("radio", { name: /Review each request/ }).isChecked()))
+        throw Error("Manual approval should be the default");
+      await user.getByRole("radio", { name: /Approve in advance/ }).check();
       await user.locator("select[name=shop]").waitFor();
       console.log("Advance shop selector loaded");
       await user.locator("select[name=shop]").selectOption({ label: "Campus Copy Centre" });

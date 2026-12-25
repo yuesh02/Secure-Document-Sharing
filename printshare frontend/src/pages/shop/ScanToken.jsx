@@ -83,11 +83,10 @@ export default function ScanToken() {
           </section>
         ) : (
           <form className="panel stack" onSubmit={submit}>
-            <div className="actions">
+            <div className="segments">
               <button
                 type="button"
                 aria-pressed={!scan}
-                className={!scan ? "primary" : ""}
                 onClick={() => {
                   camera(false);
                   fail("");
@@ -99,7 +98,6 @@ export default function ScanToken() {
               <button
                 type="button"
                 aria-pressed={scan}
-                className={scan ? "primary" : ""}
                 onClick={() => {
                   camera(true);
                   fail("");

@@ -128,7 +128,7 @@ export default function PrintSetup({ initial, existing, exit }) {
   }
   return (
     <>
-      <ol className="flex items-center gap-2 mb-6 text-xs sm:text-sm font-medium">
+      <ol className="progress flex items-center gap-2 mb-6 text-xs sm:text-sm font-medium">
         {["Upload", "Print settings", "Share code"].map((title, i) => (
           <li
             aria-current={step === i ? "step" : undefined}
@@ -153,7 +153,7 @@ export default function PrintSetup({ initial, existing, exit }) {
         ))}
       </ol>
       <Title
-        title={["Upload a document", "Set up your print job", "Your print code is ready"][step]}
+        title={["Upload a document", "Print settings", "Your print code is ready"][step]}
         detail={
           [
             "Choose a PDF to encrypt and share for printing.",
@@ -166,7 +166,7 @@ export default function PrintSetup({ initial, existing, exit }) {
           ][step]
         }
       />
-      <div className="split">
+      <div className="split setup">
         {done ? (
           <section className="panel stack">
             <Code policy={policy} />
@@ -201,20 +201,23 @@ export default function PrintSetup({ initial, existing, exit }) {
               </label>
             ) : (
               <>
-                <h2>Print destination</h2>
+                {existing && <h2>Print destination</h2>}
                 {!existing && (
-                  <label>
-                    Authorization
-                    <select
-                      aria-label="Authorization"
-                      disabled={!!policy}
-                      value={exact ? "exact" : "manual"}
-                      onChange={(e) => toggle(e.target.value === "exact")}
-                    >
-                      <option value="manual">Review each request before printing</option>
-                      <option value="exact">Choose a shop and approve in advance</option>
-                    </select>
-                  </label>
+                  <fieldset disabled={!!policy || busy}>
+                    <legend className="mb-3">Who approves the print job?</legend>
+                    <div className="pair modes">
+                      {[false, true].map((advance) => (
+                        <label className="mode" key={String(advance)}>
+                          <input type="radio" name="authorization" checked={exact === advance}
+                            onChange={() => toggle(advance)} />
+                          <span>
+                            {advance ? "Approve in advance" : "Review each request"}
+                            <small>{advance ? "Choose the shop, printer and exact settings now." : "Check the shop’s settings before you approve."}</small>
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
                 )}
                 {exact ? (
                   <State
@@ -305,7 +308,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                   </details>
                 )}
                 {!policy && (
-                  <label className="flex items-start gap-3 line">
+                  <label className="permission line">
                     <input
                       className="mt-1"
                       type="checkbox"
@@ -315,7 +318,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                     <span>
                       Allow a first-page preview
                       <small className="block font-normal mt-1">
-                        Only an authorized shop can see the watermarked image.
+                        The chosen shop can see a watermarked image only.
                       </small>
                     </span>
                   </label>
@@ -330,7 +333,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                 {error}
               </p>
             )}
-            <div className="between">
+            <div className="between setup-actions">
               <button type="button" disabled={busy} className="quiet" onClick={exit}>
                 Back to documents
               </button>
@@ -357,8 +360,8 @@ export default function PrintSetup({ initial, existing, exit }) {
                   Encrypted
                 </span>
               </div>
-              <div className="rounded-xl bg-slate-50 p-5">
-                <FileText className="text-teal-700 mb-3" />
+              <div className="file-card">
+                <FileText className="text-teal-700" />
                 <strong>{doc.filename}</strong>
                 <p className="muted">{Math.ceil(doc.sizeBytes / 1024)} KB</p>
               </div>
