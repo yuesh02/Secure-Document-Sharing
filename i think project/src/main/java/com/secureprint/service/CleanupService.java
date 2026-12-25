@@ -33,6 +33,13 @@ public class CleanupService {
     public void cleanup(Document document) {
         AccessPolicy policy = policies.findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(document).orElse(null);
         if (policy == null || document.isDeleted() || !isExpiredOrExhausted(policy, Instant.now(clock))) return;
+        if (!document.isTemporaryPrint()) {
+            policy.revoke();
+            policies.save(policy);
+            requests.rejectPendingForDocument(document.getId(), "Print access ended", Instant.now(clock));
+            audit.recordSystem(document, AuditAction.POLICY_REVOKED, "Print access ended; existing document retained");
+            return;
+        }
         if (versions.unresolvedDeliveries(document.getId()) > 0) return;
         for (DocumentVersion version : versions.findAllByDocument(document)) {
             versions.enqueueDeletion(version.getEncryptedPath());

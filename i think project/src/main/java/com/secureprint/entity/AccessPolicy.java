@@ -24,6 +24,15 @@ public class AccessPolicy {
     @Column(name="action", nullable=false)
     @Enumerated(EnumType.STRING)
     private Set<PolicyAction> actions = new HashSet<>();
+    @Column(name="manual_hash") private byte[] manualHash;
+    @Column(name="manual_ciphertext") private byte[] manualCiphertext;
+    public void setManualCredential(byte[] hash, byte[] ciphertext) {
+        manualHash=hash.clone(); manualCiphertext=ciphertext.clone();
+    }
+    public byte[] getManualCiphertext() { return manualCiphertext == null ? null : manualCiphertext.clone(); }
+    @Column(name="shop_preview",nullable=false) private boolean shopPreview;
+    public boolean isShopPreview(){return shopPreview;}
+    public void setShopPreview(boolean enabled){shopPreview=enabled;}
     protected AccessPolicy() {}
     public AccessPolicy(UUID id, Document document, String token, Integer maxPrintCount, Integer maxEditCount,
                         Instant expiryTimestamp, User createdBy, Instant createdAt, Set<PolicyAction> actions) {
@@ -48,5 +57,5 @@ public class AccessPolicy {
     public Instant getExpiryTimestamp() { return expiryTimestamp; }
     public boolean isRevoked() { return revoked; }
     public Set<PolicyAction> getActions() { return Set.copyOf(actions); }
-    public void revoke() { this.revoked=true; this.token=null; this.tokenHash=null; this.tokenCiphertext=null; }
+    public void revoke() { this.manualHash=null; this.manualCiphertext=null; this.revoked=true; this.token=null; this.tokenHash=null; this.tokenCiphertext=null; }
 }

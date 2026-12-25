@@ -2,7 +2,7 @@
 import { NavLink, useNavigate } from "react-router-dom";
 import { ShieldCheck, LogOut, X } from "lucide-react";
 import { navigation } from "../config/navigation";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 const roleNames = {
   USER: "Document Owner",

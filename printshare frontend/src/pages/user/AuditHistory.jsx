@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
   Search,
@@ -31,7 +31,7 @@ function AuditHistory({ endpoint = "/audit" }) {
   const [totalPages, setTotalPages] = useState(0);
   const [totalElements, setTotalElements] = useState(0);
 
-  const loadAuditHistory = async () => {
+  const loadAuditHistory = useCallback(async () => {
   setLoading(true);
   setError("");
 
@@ -52,11 +52,12 @@ function AuditHistory({ endpoint = "/audit" }) {
   } finally {
     setLoading(false);
   }
-};
+}, [endpoint,page]);
 
   useEffect(() => {
-    loadAuditHistory();
-  }, [page]);
+    const timer = setTimeout(loadAuditHistory, 0);
+    return () => clearTimeout(timer);
+  }, [loadAuditHistory]);
 
   const filteredLogs = logs.filter((log) => {
     const action = log.action || "";

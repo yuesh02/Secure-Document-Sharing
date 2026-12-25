@@ -14,10 +14,12 @@ public class Document {
     @Column(name = "uploaded_at", nullable = false) private Instant uploadedAt;
     @Column(nullable = false) private boolean deleted;
     @Column(name = "deleted_at") private Instant deletedAt;
+    @Column(name = "temporary_print", nullable = false) private boolean temporaryPrint;
+    public boolean isTemporaryPrint() { return temporaryPrint; }
     protected Document() {}
     public Document(UUID id, User owner, String filename, String contentType, long sizeBytes, Instant uploadedAt) {
         this.id = id; this.owner = owner; this.filename = filename; this.contentType = contentType;
-        this.sizeBytes = sizeBytes; this.uploadedAt = uploadedAt; this.deleted = false;
+        this.sizeBytes = sizeBytes; this.uploadedAt = uploadedAt; this.deleted = false; this.temporaryPrint = true;
     }
     public UUID getId() { return id; }
     public User getOwner() { return owner; }

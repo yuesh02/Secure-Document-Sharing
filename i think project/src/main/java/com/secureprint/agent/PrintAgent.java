@@ -1,6 +1,10 @@
 package com.secureprint.agent;
 
 import java.net.URI;
+import java.nio.file.*;
+import java.nio.channels.FileChannel;
+import java.security.MessageDigest;
+import static java.nio.file.StandardOpenOption.*;
 import java.net.http.*;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -26,6 +30,27 @@ public final class PrintAgent {
         if (!"https".equalsIgnoreCase(base.getScheme()) && !(local && "http".equalsIgnoreCase(base.getScheme())))
             throw new IllegalArgumentException("Remote agents require an HTTPS API URL");
         boolean once=args.length>1 && args[1].equals("--once");
+        String deviceScope=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                .digest((base+"|"+secret).getBytes(StandardCharsets.UTF_8)));
+        Path journal=Path.of(System.getenv().getOrDefault("SECURE_PRINT_JOURNAL",
+                Path.of(System.getProperty("user.home"),".printshare","journal").toString()),deviceScope);
+        Files.createDirectories(journal);
+        try(var channel=FileChannel.open(journal.resolve("agent.lock"),CREATE,WRITE);
+            var lock=channel.tryLock()) {
+            if(lock==null) throw new IllegalStateException("Agent already running for this workstation");
+            try(var entries=Files.newDirectoryStream(journal,"*.pending")) {
+                for(Path entry:entries) {
+                    UUID job=UUID.fromString(entry.getFileName().toString().replace(".pending",""));
+                    acknowledge(client,base,secret,job,Files.exists(journal.resolve(job+".submitted")));
+                    clearJournal(journal,job);
+                }
+            }
+            run(client,base,secret,allowed,printer,once,journal);
+        }
+    }
+
+    private static void run(HttpClient client,URI base,String secret,String allowed,PrintService printer,
+                            boolean once,Path journal) throws Exception {
         while(!Thread.currentThread().isInterrupted()) {
             HttpResponse<byte[]> response;
             try {
@@ -36,43 +61,62 @@ public final class PrintAgent {
             if(response.statusCode()!=200){Thread.sleep(5000);continue;}
             UUID job=UUID.fromString(response.headers().firstValue("X-Job-Id").orElseThrow());
             String target=new String(Base64.getDecoder().decode(response.headers().firstValue("X-Printer-B64").orElseThrow()),StandardCharsets.UTF_8);
+            mark(journal.resolve(job+".pending"));
             boolean submitted=false;
             try {
+                String options=response.headers().firstValue("X-Job-Settings").orElseThrow();
+                int copies=Integer.parseInt(response.headers().firstValue("X-Job-Copies").orElseThrow());
+                if (copies < 1 || copies > 999) throw new IllegalArgumentException("Invalid copy count");
                 long deadline=Long.parseLong(response.headers().firstValue("X-Job-Deadline").orElseThrow());
                 String signature=response.headers().firstValue("X-Job-Signature").orElseThrow();
                 if(java.time.Instant.now().getEpochSecond()>=deadline ||
-                        !JobSignature.valid(signature, JobSignature.sign(secret,job.toString(),target,deadline,response.body())))
+                        !JobSignature.valid(signature, JobSignature.sign(secret,job.toString(),target,deadline,copies,options,response.body())))
                     throw new IllegalStateException("Expired or invalid print job");
                 if(!allowed.equals(target)) throw new IllegalStateException("Printer does not match workstation configuration");
                 try(var pdf=Loader.loadPDF(response.body())) {
                     var spool=PrinterJob.getPrinterJob();
                     spool.setPrintService(printer);
                     spool.setJobName("SecurePrint "+job);
-                    spool.setCopies(1);
+                    spool.setCopies(copies);
                     spool.setPageable(new PDFPageable(pdf));
+                    var settings=PrintSettings.attributes(options,pdf.getNumberOfPages(),printer);
                     String directory=System.getenv("SECURE_PRINT_PDF_OUTPUT");
                     if(directory!=null && allowed.equals("Microsoft Print to PDF")) {
                         var output=java.nio.file.Path.of(directory).toAbsolutePath().resolve(job+".pdf");
-                        var settings=new javax.print.attribute.HashPrintRequestAttributeSet();
                         settings.add(new javax.print.attribute.standard.Destination(output.toUri()));
                         spool.print(settings);
-                    } else { spool.print(); }
+                    } else { spool.print(settings); }
                     submitted=true;
                 }
             } catch(Exception ex){System.err.println("Job "+job+" failed: "+ex.getClass().getSimpleName());}
             finally{Arrays.fill(response.body(),(byte)0);}
+            if(submitted) mark(journal.resolve(job+".submitted"));
+            acknowledge(client,base,secret,job,submitted);
+            clearJournal(journal,job);
+            if(once)return;
+        }
+    }
+    private static void mark(Path path) throws Exception {
+        try(var file=FileChannel.open(path,CREATE_NEW,WRITE,SYNC)) {
+            file.write(java.nio.ByteBuffer.wrap(new byte[]{1}));
+            file.force(true);
+        }
+    }
+    private static void clearJournal(Path journal,UUID job) throws Exception {
+        Files.delete(journal.resolve(job+".pending"));
+        Files.deleteIfExists(journal.resolve(job+".submitted"));
+    }
+    private static void acknowledge(HttpClient client,URI base,String secret,UUID job,boolean submitted) throws Exception {
             var result=request(base.resolve("/agent/jobs/"+job+"/result"),secret).header("Content-Type","application/json")
                     .POST(HttpRequest.BodyPublishers.ofString("{\"submitted\":"+submitted+"}")).build();
             while(true) {
                 try {
                     int status=client.send(result,HttpResponse.BodyHandlers.discarding()).statusCode();
-                    if(status/100==2)break;
+                    if(status/100==2 || status==409)return;
                     if(status/100==4)throw new IllegalStateException("Job result refused: "+status);
                 } catch(java.io.IOException ex){System.err.println("Retrying job acknowledgement");}
                 Thread.sleep(3000);
             }
-            if(once)return;
-        }
     }
     private static HttpRequest.Builder request(URI uri,String secret){
         return HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(60)).header("X-Device-Secret",secret);

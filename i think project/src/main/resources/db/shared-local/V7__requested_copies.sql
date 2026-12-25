@@ -1,0 +1,1 @@
+ALTER TABLE sp_action_requests ADD COLUMN copies INT NOT NULL DEFAULT 1 CHECK (copies BETWEEN 1 AND 999);

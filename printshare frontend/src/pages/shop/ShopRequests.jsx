@@ -1,11 +1,10 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   RefreshCw,
   Search,
   Clock,
   CheckCircle2,
-  XCircle,
   Printer,
   FileText,
   ChevronLeft,
@@ -44,7 +43,7 @@ export default function ShopRequests() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadRequests = async () => {
+  const loadRequests = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -73,11 +72,12 @@ export default function ShopRequests() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page, status]);
 
   useEffect(() => {
-    loadRequests();
-  }, [page, status]);
+    const timer = setTimeout(loadRequests, 0);
+    return () => clearTimeout(timer);
+  }, [loadRequests]);
 
   const changeStatus = (value) => {
     setStatus(value);

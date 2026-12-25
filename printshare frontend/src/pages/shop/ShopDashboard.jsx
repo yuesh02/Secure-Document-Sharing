@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   Activity,
@@ -52,7 +52,7 @@ export default function ShopDashboard() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadDashboard = async () => {
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -93,11 +93,12 @@ export default function ShopDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadDashboard();
-  }, []);
+    const timer = setTimeout(loadDashboard, 0);
+    return () => clearTimeout(timer);
+  }, [loadDashboard]);
 
   const formatDate = (value) => {
     if (!value) return "—";

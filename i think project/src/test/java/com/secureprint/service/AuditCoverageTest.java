@@ -14,7 +14,7 @@ class AuditCoverageTest {
                 AuditAction.REQUEST_APPROVED, AuditAction.REQUEST_REJECTED, AuditAction.PRINT_RELEASED, AuditAction.PRINT_RECONCILED,
                 AuditAction.VIEW_RELEASED, AuditAction.DOWNLOAD_RELEASED, AuditAction.AUTO_DELETED,
                 AuditAction.EDIT_SUBMITTED, AuditAction.EDIT_APPROVED, AuditAction.EDIT_REJECTED,
-                AuditAction.VERSION_VIEWED));
+                AuditAction.PREVIEW_CHANGED, AuditAction.SHOP_PREVIEWED, AuditAction.VERSION_VIEWED));
     }
 }
 

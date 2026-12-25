@@ -14,11 +14,11 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "react-toastify";
-import { useAuth } from "../../context/AuthContext";
+
 import api from "../../api/axios";
 
 export default function Users() {
-  const { role } = useAuth();
+
 
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -59,7 +59,8 @@ export default function Users() {
   }, [roleFilter, statusFilter, page]);
 
   useEffect(() => {
-    fetchUsers();
+    const timer = setTimeout(fetchUsers, 0);
+    return () => clearTimeout(timer);
   }, [fetchUsers]);
 
   const updateStatus = async (user, newStatus) => {

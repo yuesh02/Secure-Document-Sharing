@@ -3,7 +3,6 @@ import {
   FileText,
   ShieldCheck,
   Clock,
-  Printer,
   Users,
   Store,
   CheckCircle,

@@ -1,5 +1,5 @@
 import os, subprocess, pathlib, time, uuid, secrets, requests, zipfile, io
-base="http://127.0.0.1:8080"
+base=os.environ.get("SECURE_PRINT_API_URL","http://127.0.0.1:8080")
 def call(method,path,token=None,**kw):
     r=requests.request(method,base+path,headers={"Authorization":"Bearer "+token} if token else {},timeout=90,**kw)
     if not r.ok: raise RuntimeError((method,path,r.status_code,r.text[:240]))
@@ -37,55 +37,68 @@ def editable_pdf():
     result.extend(f"trailer << /Size 7 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF".encode())
     return bytes(result)
 
-form=upload("application.pdf","application/pdf",editable_pdf())
-edit_token=post(f"/documents/{form}/policy",owner,allowedActions=["EDIT"],maxEditCount=1,expiryMinutes=15).json()["token"]
-change={"page":1,"x":0,"y":0,"text":"Updated","fontSize":12,"fieldName":"Customer"}
-request=post("/requests/edit",shop,token=edit_token,changeNote="Populate customer field",overlays=[change]).json()["id"]
-versions=lambda:call("GET",f"/documents/{form}/versions",owner).json()
-assert [v["status"] for v in versions()]==["ACTIVE","PENDING"]
-post(f"/requests/{request}/approve",owner,note="Reviewed")
-assert [v["status"] for v in versions()]==["ARCHIVED","ACTIVE"]
-print("Named-field edit and owner-approved version transition passed.")
-buffer=io.BytesIO()
-with zipfile.ZipFile(buffer,"w") as archive:
-    archive.writestr('[Content_Types].xml', '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
-    archive.writestr('_rels/.rels', '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>')
-    archive.writestr('word/document.xml', '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Verified local Word document</w:t></w:r></w:p></w:body></w:document>')
-doc=upload("check.docx","application/vnd.openxmlformats-officedocument.wordprocessingml.document",buffer.getvalue())
-token=post(f"/documents/{doc}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15).json()["token"]
-rid=post("/requests",shop,type="PRINT",token=token).json()["id"]
-post(f"/requests/{rid}/approve",owner,note="Agent test")
+doc=upload("sample.pdf","application/pdf",editable_pdf())
+policy=post(f"/documents/{doc}/policy",owner,allowedActions=["PRINT"],maxPrintCount=2,expiryMinutes=15).json()
+token=policy["manualCode"]
+assert len(token)==16 and token!=policy["token"]
+assert call("GET",f"/policies/{policy['id']}/qr",owner).content.startswith(b"\x89PNG")
+def preview():
+    return requests.post(base+"/requests/preview",json={"token":token},headers={"Authorization":"Bearer "+shop},timeout=10)
+assert preview().status_code==403
+post(f"/policies/{policy['id']}/preview-setting",owner,enabled=True)
+image=preview()
+assert image.ok and image.content.startswith(b"\x89PNG") and "no-store" in image.headers["Cache-Control"]
+post(f"/policies/{policy['id']}/preview-setting",owner,enabled=False)
+assert preview().status_code==403
+print("Verified default denial, opt-in PNG and denial after opt-out.")
 printer="Microsoft Print to PDF"
 device=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
+post(f"/policies/{policy['id']}/exact-grant",owner,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1")
+request=post("/requests",shop,type="PRINT",token=token,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1").json()
+assert request["status"]=="APPROVED" and request["copies"]==2
+rid=request["id"]
 job=post(f"/requests/{rid}/dispatch",shop,device=device["id"]).json()["id"]
+assert post(f"/requests/{rid}/dispatch",shop,device=device["id"]).json()["id"]==job
 assert requests.get(base+f"/requests/{rid}/document",headers={"Authorization":"Bearer "+shop}).status_code==403
-out=pathlib.Path(".local/agent-output").resolve()
+out=pathlib.Path(os.environ.get("SECURE_PRINT_PDF_OUTPUT",".local/agent-output")).resolve()
 out.mkdir(exist_ok=True)
 env={**os.environ,"SECURE_PRINT_DEVICE_SECRET":device["secret"],"SECURE_PRINT_PDF_OUTPUT":str(out)}
-subprocess.run(["java","-Dloader.main=com.secureprint.agent.PrintAgent","-cp","target/secure-print-0.0.1-SNAPSHOT.jar","org.springframework.boot.loader.launch.PropertiesLauncher",printer,"--once"],env=env,check=True,timeout=120)
+subprocess.run(["java","-Dloader.main=com.secureprint.agent.PrintAgent","-cp",os.environ.get("PRINTSHARE_TEST_JAR","target/secure-print-0.0.1-SNAPSHOT.jar"),"org.springframework.boot.loader.launch.PropertiesLauncher",printer,"--once"],env=env,check=True,timeout=120)
 jobs=call("GET","/shop/device-jobs",shop).json()
 assert any(j["id"]==job and j["state"]=="SPOOLED" for j in jobs),jobs
+assert requests.post(base+f"/agent/jobs/{job}/result",headers={"X-Device-Secret":device["secret"]},json={"submitted":True},timeout=10).ok
+for credential in (policy["token"],policy["manualCode"]):
+    attempt=requests.post(base+"/requests",headers={"Authorization":"Bearer "+shop},json={"type":"PRINT","copies":1,"device":device["id"],"token":credential},timeout=10)
+    assert 400<=attempt.status_code<500
 file=out/(job+".pdf")
 for i in range(20):
     if file.exists() and file.stat().st_size>100:break
     time.sleep(0.5)
 assert file.read_bytes().startswith(b"%PDF")
-print("DOCX upload, job dispatch, one-time device delivery, spool callback and output PDF passed.",file.stat().st_size)
+print("PDF upload, job dispatch, one-time device delivery, spool callback and output PDF passed.",file.stat().st_size)
+for attempt in range(30):
+    receipts=call("GET","/owners/me/print-receipts",owner).json()
+    if any(r["cleanupComplete"] and r["copies"]==2 and r["remaining"]==0 and r["accessClosed"] for r in receipts):
+        break
+    time.sleep(1)
+else: raise AssertionError("Release receipt never reached cleanup complete")
+assert not list(pathlib.Path(os.environ["STORAGE_DIRECTORY"]).glob("*.bin")) if os.environ.get("STORAGE_DIRECTORY") and os.environ.get("PRINTSHARE_DISPOSABLE") else True
+print("Owner receipt confirmed closed access, zero remaining copies and completed cleanup")
 # An interrupted delivery requires an operator's decision and a new owner approval.
 other=upload("recovery.pdf","application/pdf",editable_pdf())
 bad= requests.post(base+f"/documents/{other}/policy",headers={"Authorization":"Bearer "+owner},
                    json={"allowedActions":["PRINT","VIEW"],"maxPrintCount":1,"expiryMinutes":15},timeout=10)
 assert bad.status_code==400
 access=post(f"/documents/{other}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15).json()["token"]
-req=post("/requests",shop,type="PRINT",token=access).json()["id"]
+req=post("/requests",shop,type="PRINT",token=access,device=device["id"]).json()["id"]
 post(f"/requests/{req}/approve",owner,note="Failure test")
 delivery=post(f"/requests/{req}/dispatch",shop,device=device["id"]).json()["id"]
 headers={"X-Device-Secret":device["secret"]}
 assert requests.post(base+"/agent/claim",headers=headers,timeout=20).status_code==200
 assert requests.post(base+f"/agent/jobs/{delivery}/result",headers=headers,json={"submitted":False},timeout=10).ok
-post(f"/admin/device-jobs/{delivery}/resolve",admin,reissue=True,reason="Synthetic spool failure confirmed")
+post(f"/admin/device-jobs/{delivery}/resolve",admin,reissue=False,reason="Synthetic ambiguous outcome reviewed")
 pending=call("GET","/owners/me/pending-requests",owner).json()["content"]
-assert any(r["documentId"]==other and r["id"]!=req and r["status"]=="PENDING" for r in pending)
+assert not any(r["documentId"]==other and r["id"]!=req and r["status"]=="PENDING" for r in pending)
 second=requests.post(base+f"/admin/device-jobs/{delivery}/resolve",headers={"Authorization":"Bearer "+admin},
                      json={"reissue":True,"reason":"Repeat"},timeout=10)
 assert second.status_code==409

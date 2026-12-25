@@ -20,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class PolicyService {
-    private static final Set<PolicyAction> ALL_ACTIONS = Set.of(PolicyAction.values());
+    private static final Set<PolicyAction> ALL_ACTIONS = Set.of(PolicyAction.PRINT);
     private final AccessPolicyRepository policies;
     private final DocumentRepository documents;
     private final UserRepository users;
@@ -43,8 +43,8 @@ public class PolicyService {
 
     @Transactional
     public PolicyResponse create(Long ownerId, UUID documentId, PolicyRequest request) {
-        validate(request);
         Document document = ownedDocument(ownerId, documentId);
+        validate(request);
         User owner = users.findById(ownerId).orElseThrow(() -> notFound("Owner not found"));
         policies.findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(document).ifPresent(old -> {
             old.revoke();
@@ -54,7 +54,13 @@ public class PolicyService {
         String token = generateUniqueToken();
         AccessPolicy policy = new AccessPolicy(UUID.randomUUID(), document, null, request.maxPrintCount(),
                 request.maxEditCount(), now.plus(request.expiryMinutes(), ChronoUnit.MINUTES), owner, now, request.allowedActions());
-        policy.setCredentialMaterial(token, CredentialHasher.hash(token), crypto.protectCredential(token));
+        policy.setShopPreview(request.shopPreview());
+        policy.setCredentialMaterial(null, CredentialHasher.hash(token), crypto.protectCredential(token));
+        String alphabet="23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
+        StringBuilder code=new StringBuilder();
+        for(int i=0;i<16;i++) code.append(alphabet.charAt(random.nextInt(alphabet.length())));
+        String manual=code.toString();
+        policy.setManualCredential(CredentialHasher.hash(manual),crypto.protectCredential(manual));
         policies.save(policy);
         audit.record(owner, document, AuditAction.POLICY_CREATED, "Access policy created");
         return toResponse(policy);
@@ -79,7 +85,8 @@ public class PolicyService {
     @Transactional(readOnly = true)
     public AccessPolicy resolveToken(String token) {
         AccessPolicy policy = policies.findByTokenHash(CredentialHasher.hash(token))
-                .orElseGet(() -> policies.findByToken(token).orElse(null));
+                .or(() -> policies.findByManualHash(CredentialHasher.hash(token.replace("-", "").toUpperCase(Locale.ROOT))))
+                .orElse(null);
         Instant now = Instant.now(clock);
         return Optional.ofNullable(policy)
                 .filter(candidate -> !candidate.isRevoked() && !candidate.getDocument().isDeleted()
@@ -122,7 +129,7 @@ public class PolicyService {
     private void validate(PolicyRequest request) {
         if (request.allowedActions() == null || request.allowedActions().isEmpty()
                 || !ALL_ACTIONS.containsAll(request.allowedActions())) {
-            throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR, "Allowed actions must be a non-empty subset");
+            throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR, "Only print policies are supported");
         }
         if (request.allowedActions().contains(PolicyAction.PRINT) &&
                 (request.allowedActions().contains(PolicyAction.VIEW) || request.allowedActions().contains(PolicyAction.DOWNLOAD))) {
@@ -152,6 +159,14 @@ public class PolicyService {
                 .orElseThrow(() -> notFound("Document not found"));
     }
 
+    @Transactional
+    public void changePreview(Long owner,UUID id, boolean enabled){
+        AccessPolicy policy=ownedPolicy(owner,id);
+        policy.setShopPreview(enabled);
+        audit.record(policy.getDocument().getOwner(),policy.getDocument(),AuditAction.PREVIEW_CHANGED,
+                enabled?"Shop preview enabled":"Shop preview disabled");
+    }
+
     private AccessPolicy ownedPolicy(Long ownerId, UUID policyId) {
         AccessPolicy policy = policies.findById(policyId).orElseThrow(() -> notFound("Policy not found"));
         if (!policy.getDocument().getOwner().getId().equals(ownerId) || policy.getDocument().isDeleted()) {
@@ -171,6 +186,6 @@ public class PolicyService {
         }
         return new PolicyResponse(policy.getId(), policy.getActions(), token, policy.getMaxPrintCount(),
                 policy.getCurrentPrintCount(), policy.getMaxEditCount(), policy.getCurrentEditCount(),
-                policy.getExpiryTimestamp(), policy.isRevoked());
+                policy.getExpiryTimestamp(), policy.isRevoked(), policy.getManualCiphertext()==null ? null : crypto.unprotectCredential(policy.getManualCiphertext()),policy.isShopPreview());
     }
 }

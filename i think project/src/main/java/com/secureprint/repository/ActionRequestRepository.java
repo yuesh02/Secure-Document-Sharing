@@ -8,6 +8,17 @@ import com.secureprint.entity.RequestStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
 import java.util.UUID;
 public interface ActionRequestRepository extends JpaRepository<ActionRequest, UUID> {
+    @org.springframework.data.jpa.repository.Query(value="SELECT printer FROM sp_print_devices WHERE id=:device AND shop_id=:shop AND revoked=false",nativeQuery=true)
+    java.util.Optional<String> registeredPrinter(@org.springframework.data.repository.query.Param("device") String device,
+                                              @org.springframework.data.repository.query.Param("shop") Long shop);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query(value="""
+            DELETE FROM sp_exact_print_grants WHERE policy_id=:policy AND device_id=:device
+            AND version_id=:version AND content_digest=:digest AND copies=:copies AND settings=:settings
+            """,nativeQuery=true)
+    int redeemGrant(UUID policy, String device, UUID version, byte[] digest, int copies,String settings);
+
     void deleteAllByDocument(Document document);
     boolean existsByPolicyAndRequestedByAndTypeAndStatus(AccessPolicy policy, User requestedBy, RequestType type, RequestStatus status);
     org.springframework.data.domain.Page<ActionRequest> findByRequestedById(Long userId, org.springframework.data.domain.Pageable pageable);

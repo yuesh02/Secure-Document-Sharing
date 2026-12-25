@@ -8,7 +8,7 @@ public interface DocumentVersionRepository extends JpaRepository<DocumentVersion
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query(value="INSERT IGNORE INTO sp_blob_deletions(path) VALUES (:path)",nativeQuery=true)
     void enqueueDeletion(@org.springframework.data.repository.query.Param("path") String path);
-    @org.springframework.data.jpa.repository.Query(value="SELECT COUNT(*) FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id WHERE r.document_id=:id AND j.state IN ('CLAIMED','FAILED') AND j.updated_at>CURRENT_TIMESTAMP - INTERVAL 24 HOUR",nativeQuery=true)
+    @org.springframework.data.jpa.repository.Query(value="SELECT COUNT(*) FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id WHERE r.document_id=:id AND j.state IN ('CLAIMED','FAILED','OUTCOME_UNKNOWN')",nativeQuery=true)
     long unresolvedDeliveries(@org.springframework.data.repository.query.Param("id") UUID id);
     void deleteAllByDocument(Document document);
     java.util.Optional<DocumentVersion> findByDocumentAndStatus(Document document, com.secureprint.entity.VersionStatus status);

@@ -10,7 +10,6 @@ import {
   EyeOff,
   ArrowRight,
   FileCheck2,
-  Store,
   Shield,
 } from "lucide-react";
 import { toast } from "react-toastify";

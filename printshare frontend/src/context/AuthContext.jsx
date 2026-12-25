@@ -1,8 +1,8 @@
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import api from "../api/axios";
 
-const AuthContext = createContext(null);
+import { AuthContext } from "./useAuth";
 
 // Read the role from the JWT payload
 function getRoleFromToken(token) {
@@ -132,14 +132,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const context = useContext(AuthContext);
-
-  if (!context) {
-    throw new Error("useAuth must be inside AuthProvider");
-  }
-
-  return context;
 }

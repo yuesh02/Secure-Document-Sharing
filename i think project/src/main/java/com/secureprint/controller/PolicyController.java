@@ -34,6 +34,11 @@ public class PolicyController {
         return policies.qr(ownerId, id);
     }
 
+    public record PreviewSetting(boolean enabled){}
+    @PostMapping("/policies/{id}/preview-setting")
+    public void previewSetting(@AuthenticationPrincipal Long owner,@PathVariable UUID id,@RequestBody PreviewSetting setting){
+        policies.changePreview(owner,id,setting.enabled());
+    }
     @PostMapping("/policies/{id}/revoke")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void revoke(@AuthenticationPrincipal Long ownerId, @PathVariable UUID id) {

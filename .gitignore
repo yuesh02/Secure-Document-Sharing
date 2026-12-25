@@ -7,6 +7,22 @@ dist/
 
 # Local runtime and database files
 .local/
+.local-review/
+storage/
+uploads/
+*.pdf
+*.doc
+*.docx
+*.bin
+*.pem
+*.key
+*.p12
+*.jks
+*.gpg
+*.pfx
+*.clixml
+*secret*.xml
+*password*.xml
 *.ibd
 *.log
 

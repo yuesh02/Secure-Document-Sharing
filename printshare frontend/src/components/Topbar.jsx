@@ -5,7 +5,7 @@ import {
   Menu,
   UserCircle,
 } from "lucide-react";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/useAuth";
 
 export default function Topbar({ title, onMenuClick }) {
   const { user, role } = useAuth();

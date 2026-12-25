@@ -73,11 +73,11 @@ class PolicyServiceTest {
         AccessPolicy old = new AccessPolicy(UUID.randomUUID(), document, "old-token", null, null,
                 Instant.now().plusSeconds(100), owner, Instant.now(), Set.of(PolicyAction.VIEW));
         when(policies.findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(document)).thenReturn(Optional.of(old));
-        PolicyResponse created = service.create(10L, document.getId(), new PolicyRequest(Set.of(PolicyAction.VIEW), null, null, 5));
+        PolicyResponse created = service.create(10L, document.getId(), new PolicyRequest(Set.of(PolicyAction.PRINT), 2, null, 5));
         assertTrue(old.isRevoked());
         assertNull(old.getToken());
         assertEquals(43, created.token().length());
-        when(policies.findByToken("old-token")).thenReturn(Optional.of(old));
+        when(policies.findByTokenHash(any(byte[].class))).thenReturn(Optional.of(old));
         assertCode(ErrorCode.NOT_FOUND, () -> service.resolveToken("old-token"));
     }
 

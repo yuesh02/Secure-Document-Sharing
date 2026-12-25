@@ -5,11 +5,10 @@ import {
   Navigate,
 } from "react-router-dom";
 
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/useAuth";
 
 import ProtectedRoute from "./components/ProtectedRoute";
-import DashboardHome from "./components/DashboardHome";
-import { SubmitEdit, DocumentRecords, AccountSettings } from "./pages/ProjectPages";
+import { DocumentRecords, AccountSettings } from "./pages/ProjectPages";
 
 
 import AccountRecovery from "./pages/auth/AccountRecovery";
@@ -104,10 +103,7 @@ function App() {
 
         <Route path="approvals" element={<PendingApprovals />} />
 
-        <Route
-          path="versions"
-          element={<DocumentRecords key="owner" />}
-        />
+
 
         {/* REAL USER AUDIT HISTORY */}
         <Route
@@ -154,10 +150,7 @@ function App() {
   element={<ShopApprovedJobs />}
 />
 
-        <Route
-          path="submit-edit"
-          element={<SubmitEdit />}
-        />
+
 
         <Route
           path="history"

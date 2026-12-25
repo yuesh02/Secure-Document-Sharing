@@ -16,6 +16,33 @@ public class ActionRequest {
     @Column(name="requested_at",nullable=false) private Instant requestedAt;
     @Column(name="decided_at") private Instant decidedAt;
     @Column(name="released_at") private Instant releasedAt;
+    @Column(nullable=false, updatable=false) private int copies = 1;
+    @Column(updatable=false,nullable=false) private String settings=com.secureprint.agent.PrintSettings.DEFAULT;
+    public String getSettings(){return settings;}
+    public int getCopies() { return copies; }
+    public ActionRequest(UUID id, Document document, AccessPolicy policy, RequestType type, User shop, Instant now, int copies) {
+        this(id, document, policy, type, shop, now);
+        if (copies < 1 || copies > 999) throw new IllegalArgumentException("Invalid copy count");
+        this.copies = copies;
+    }
+    @org.hibernate.annotations.JdbcTypeCode(java.sql.Types.CHAR) @Column(name="authorized_device",length=36,updatable=false) private String authorizedDevice;
+    @Column(name="authorized_printer",updatable=false) private String authorizedPrinter;
+    @Column(name="authorized_version",updatable=false) private UUID authorizedVersion;
+    @org.hibernate.annotations.JdbcTypeCode(java.sql.Types.BINARY) @Column(name="authorized_digest",length=32,updatable=false) private byte[] authorizedDigest;
+    public void bindPrinter(UUID device, String printer, UUID version, byte[] digest,String settings) {
+        if (authorizedDevice != null) throw new IllegalStateException("Request already bound");
+        this.settings=com.secureprint.agent.PrintSettings.normalize(settings); authorizedDevice=device.toString(); authorizedPrinter=printer; authorizedVersion=version; authorizedDigest=digest.clone();
+    }
+    public String getAuthorizedDevice(){return authorizedDevice;}
+    public String getAuthorizedPrinter(){return authorizedPrinter;}
+    public UUID getAuthorizedVersion(){return authorizedVersion;}
+    public boolean matchesContent(byte[] bytes){
+        return authorizedDigest != null && java.security.MessageDigest.isEqual(authorizedDigest, contentDigest(bytes));
+    }
+    public static byte[] contentDigest(byte[] bytes){
+        try { return java.security.MessageDigest.getInstance("SHA-256").digest(bytes); }
+        catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
     protected ActionRequest() {}
     public ActionRequest(UUID id, Document document, AccessPolicy policy, RequestType type, User requestedBy, Instant requestedAt) {
         this.id=id; this.document=document; this.policy=policy; this.type=type; this.requestedBy=requestedBy;

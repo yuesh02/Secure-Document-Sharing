@@ -36,8 +36,8 @@ public class DeviceController {
         var p=jobs.claim(secret);
         if(p==null)return ResponseEntity.noContent().build();
         long deadline=java.time.Instant.now().plusSeconds(60).getEpochSecond();
-        String signature=com.secureprint.agent.JobSignature.sign(secret,p.id(),p.printer(),deadline,p.pdf().bytes());
-        return ResponseEntity.ok().header("X-Job-Deadline",Long.toString(deadline)).header("X-Job-Signature",signature).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
+        String signature=com.secureprint.agent.JobSignature.sign(secret,p.id(),p.printer(),deadline,p.pdf().copies(),p.pdf().settings(),p.pdf().bytes());
+        return ResponseEntity.ok().header("X-Job-Settings",p.pdf().settings()).header("X-Job-Copies",Integer.toString(p.pdf().copies())).header("X-Job-Deadline",Long.toString(deadline)).header("X-Job-Signature",signature).cacheControl(CacheControl.noStore()).contentType(MediaType.APPLICATION_PDF)
                 .header("X-Job-Id",p.id()).header("X-Printer-B64",Base64.getEncoder().encodeToString(p.printer().getBytes(java.nio.charset.StandardCharsets.UTF_8))).body(p.pdf().bytes());
     }
     @PostMapping("/agent/jobs/{id}/result")

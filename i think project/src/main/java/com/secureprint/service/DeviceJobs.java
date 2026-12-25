@@ -13,7 +13,7 @@ import java.util.*;
 
 @Service
 public class DeviceJobs {
-    public record Device(String id,String printer) {}
+    public record Device(String id,String printer,boolean online) {}
     public record Enrollment(String id,String secret) {}
     public record Job(String id,String state) {}
     public record Payload(String id,String printer,ReleasedDocument pdf) {}
@@ -21,10 +21,8 @@ public class DeviceJobs {
     private final JdbcTemplate db;
     private final AccessService access;
     private final UserRepository users;
-    private final com.secureprint.repository.AccessPolicyRepository policies;
-    private final java.time.Clock clock;
-    public DeviceJobs(JdbcTemplate db, AccessService access, UserRepository users, com.secureprint.repository.AccessPolicyRepository policies, java.time.Clock clock) {
-        this.db=db; this.access=access; this.users=users; this.policies=policies; this.clock=clock;
+    public DeviceJobs(JdbcTemplate db, AccessService access, UserRepository users) {
+        this.db=db; this.access=access; this.users=users;
     }
     private static byte[] digest(String secret) {
         try { return MessageDigest.getInstance("SHA-256").digest(secret.getBytes(StandardCharsets.US_ASCII)); }
@@ -54,22 +52,44 @@ public class DeviceJobs {
                 .orElseThrow(()->new UnauthorizedException("Invalid device"));
     }
     public List<Device> devices(long shop) {
-        return db.query("SELECT id,printer FROM sp_print_devices WHERE revoked=false AND shop_id=?", (r,n)->new Device(r.getString(1),r.getString(2)),shop);
+        return db.query("SELECT id,printer,last_seen > NOW()-INTERVAL 1 MINUTE FROM sp_print_devices WHERE revoked=false AND shop_id=?", (r,n)->new Device(r.getString(1),r.getString(2),r.getBoolean(3)),shop);
     }
     @Transactional
     public Job queue(long shop,UUID request,UUID device) {
-        var allowed=db.queryForList("SELECT r.status FROM sp_action_requests r JOIN sp_print_devices d ON d.shop_id=r.requested_by WHERE r.id=UUID_TO_BIN(?) AND d.id=? AND d.revoked=false AND r.requested_by=? AND r.type='PRINT' FOR UPDATE",String.class,request.toString(),device.toString(),shop);
-        if(!allowed.equals(List.of("APPROVED"))) throw new ConflictException("Select an approved request and registered printer");
-        db.update("DELETE FROM sp_device_jobs WHERE request_id=UUID_TO_BIN(?) AND state='QUEUED' AND expires_at<=CURRENT_TIMESTAMP",request.toString());
+        var allowed=db.queryForList("SELECT r.status FROM sp_action_requests r JOIN sp_print_devices d ON d.shop_id=r.requested_by WHERE r.id=UUID_TO_BIN(?) AND d.id=? AND d.id=r.authorized_device AND d.printer=r.authorized_printer AND d.revoked=false AND r.requested_by=? AND r.type='PRINT' FOR UPDATE",String.class,request.toString(),device.toString(),shop);
+        if (allowed.isEmpty()) throw new ConflictException("Select an approved request and registered printer");
+        var existing = db.query("""
+                SELECT id, device_id, CASE WHEN state='QUEUED' AND expires_at<=CURRENT_TIMESTAMP
+                THEN 'EXPIRED' ELSE state END FROM sp_device_jobs WHERE request_id=UUID_TO_BIN(?) FOR UPDATE
+                """, (r,n) -> new String[]{r.getString(1),r.getString(2),r.getString(3)}, request.toString());
+        if (!existing.isEmpty()) {
+            var job = existing.get(0);
+            if (!device.toString().equals(job[1])) throw new ConflictException("Request already assigned to another printer");
+            if (!job[2].equals("EXPIRED")) return new Job(job[0], job[2]);
+        }
+        Integer eligible = db.queryForObject("""
+                SELECT COUNT(*) FROM sp_action_requests r
+                JOIN sp_access_policies p ON p.id=r.policy_id
+                JOIN sp_documents doc ON doc.id=r.document_id
+                WHERE r.id=UUID_TO_BIN(?) AND r.status='APPROVED'
+                AND p.revoked=false AND doc.deleted=false AND p.expiry_timestamp>UTC_TIMESTAMP(6)
+                AND r.copies<=p.max_print_count-p.current_print_count
+                """, Integer.class, request.toString());
+        if (eligible == null || eligible != 1) throw new ConflictException("Approval expired, revoked or insufficient copies");
+        if (!existing.isEmpty()) {
+            String id = existing.get(0)[0];
+            db.update("UPDATE sp_device_jobs SET expires_at=CURRENT_TIMESTAMP + INTERVAL 2 MINUTE, updated_at=CURRENT_TIMESTAMP WHERE id=? AND state='QUEUED'",id);
+            return new Job(id,"QUEUED");
+        }
         String id=UUID.randomUUID().toString();
-        if(db.update("INSERT IGNORE INTO sp_device_jobs VALUES(?,UUID_TO_BIN(?),?,'QUEUED',CURRENT_TIMESTAMP + INTERVAL 2 MINUTE,CURRENT_TIMESTAMP)",id,request.toString(),device.toString())!=1)
-            throw new ConflictException("A delivery is already scheduled");
+        db.update("INSERT INTO sp_device_jobs(id,request_id,device_id,state,expires_at,updated_at) VALUES(?,UUID_TO_BIN(?),?,'QUEUED',CURRENT_TIMESTAMP + INTERVAL 2 MINUTE,CURRENT_TIMESTAMP)",id,request.toString(),device.toString());
         return new Job(id,"QUEUED");
     }
     @Transactional
     public Payload claim(String secret) {
         Identity d=authenticate(secret);
-        var pending=db.query("SELECT id,BIN_TO_UUID(request_id) FROM sp_device_jobs WHERE device_id=? AND state='QUEUED' AND expires_at>CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+        db.update("UPDATE sp_print_devices SET last_seen=CURRENT_TIMESTAMP WHERE id=? AND revoked=false",d.id());
+        var pending=db.query("SELECT j.id,BIN_TO_UUID(j.request_id) FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id JOIN sp_access_policies p ON p.id=r.policy_id WHERE p.revoked=false AND p.expiry_timestamp>UTC_TIMESTAMP(6) AND r.copies<=p.max_print_count-p.current_print_count AND r.status='APPROVED' AND r.authorized_device=j.device_id AND j.device_id=? AND j.state='QUEUED' AND expires_at>CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED",
                 (r,n)->new String[]{r.getString(1),r.getString(2)},d.id());
         if(pending.isEmpty()) return null;
         String[] job=pending.get(0);
@@ -83,22 +103,14 @@ public class DeviceJobs {
     }
     @Transactional
     public void reconcile(long actor,UUID job,boolean reissue,String reason) {
-        String state=reissue?"REISSUE_AUTHORIZED":"RESOLVED";
+        if (reissue) throw new ConflictException("A replacement requires a new owner-authorized allowance");
+        String state="RESOLVED";
         int changed=db.update("""
                 UPDATE sp_device_jobs SET state=?,updated_at=CURRENT_TIMESTAMP
-                WHERE id=? AND (state='FAILED' OR
+                WHERE id=? AND (state IN ('FAILED','OUTCOME_UNKNOWN') OR
                     (state='CLAIMED' AND updated_at<CURRENT_TIMESTAMP - INTERVAL 5 MINUTE))
                 """,state,job.toString());
         if(changed!=1) throw new ConflictException("Only failed or unconfirmed jobs can be reconciled");
-        if(reissue) {
-            int restored=policies.restoreReservedPrint(job.toString(),clock.instant());
-            if(restored!=1) throw new ConflictException("The document or its policy is no longer available");
-            db.update("""
-                    INSERT INTO sp_action_requests(id,document_id,policy_id,type,requested_by,status,requested_at)
-                    SELECT UUID_TO_BIN(UUID()),r.document_id,r.policy_id,'PRINT',r.requested_by,'PENDING',CURRENT_TIMESTAMP
-                    FROM sp_action_requests r JOIN sp_device_jobs j ON j.request_id=r.id WHERE j.id=?
-                    """,job.toString());
-        }
         db.update("""
                 INSERT INTO sp_audit_logs(id,actor_id,document_id,action,status,details,timestamp)
                 SELECT UUID_TO_BIN(UUID()),?,r.document_id,'PRINT_RECONCILED','SUCCESS',?,CURRENT_TIMESTAMP
@@ -107,7 +119,7 @@ public class DeviceJobs {
     }
     public void finish(String secret,UUID job,boolean submitted) {
         Identity d=authenticate(secret);
-        String state=submitted?"SPOOLED":"FAILED";
+        String state=submitted?"SPOOLED":"OUTCOME_UNKNOWN";
         if(db.update("UPDATE sp_device_jobs SET state=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND device_id=? AND state IN ('CLAIMED',?)",state,job.toString(),d.id(),state)==0) {
             var current=db.queryForList("SELECT state FROM sp_device_jobs WHERE id=? AND device_id=?",String.class,job.toString(),d.id());
             if(!current.equals(List.of(state))) throw new ConflictException("Unknown or closed job");

@@ -37,7 +37,8 @@ export default function AdminDashboard() {
   }, []);
 
   useEffect(() => {
-    fetchStats();
+    const timer = setTimeout(fetchStats, 0);
+    return () => clearTimeout(timer);
   }, [fetchStats]);
 
   const statCards = [

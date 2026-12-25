@@ -8,7 +8,7 @@ import {
   LockKeyhole,
   Mail,
 } from "lucide-react";
-import { useAuth } from "../../context/AuthContext";
+import { useAuth } from "../../context/useAuth";
 
 export default function Login() {
   const navigate = useNavigate();
@@ -210,7 +210,12 @@ export default function Login() {
               </div>
             )}
 
-            <details><summary>Administrator authentication code</summary><input aria-label="Authenticator code" className="border p-2" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={e=>setCode(e.target.value)}/></details>
+            <details>
+              <summary className="cursor-pointer text-sm text-slate-600">Administrator authentication code</summary>
+              <input aria-label="Authenticator code" className="mt-2 w-full rounded-lg border p-2"
+                inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+                value={code} onChange={e => setCode(e.target.value)} />
+            </details>
             <div className="flex gap-4 text-sm text-blue-700"><Link to="/account/reset">Forgot password?</Link><Link to="/account/verify">Verify email</Link></div>
             {/* Login Button */}
             <button

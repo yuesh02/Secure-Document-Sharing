@@ -1,0 +1,1 @@
+ALTER TABLE sp_documents ADD COLUMN temporary_print BOOLEAN NOT NULL DEFAULT FALSE;

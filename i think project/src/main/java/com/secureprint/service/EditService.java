@@ -157,6 +157,6 @@ public class EditService {
     private PolicyViolationException violation(ErrorCode code, String message) { return new PolicyViolationException(code, message); }
     private ActionRequestResponse toResponse(ActionRequest r) {
         return new ActionRequestResponse(r.getId(), r.getDocument().getId(), r.getPolicy().getId(), r.getType(),
-                r.getRequestedBy().getId(), r.getStatus(), r.getRequestedAt(), r.getDecidedAt(), r.getReleasedAt(), r.getTransactionId());
+                r.getRequestedBy().getId(), r.getStatus(), r.getRequestedAt(), r.getDecidedAt(), r.getReleasedAt(), r.getTransactionId(),r.getCopies(),r.getAuthorizedDevice(),r.getAuthorizedPrinter(),r.getAuthorizedVersion(),r.getSettings());
     }
 }

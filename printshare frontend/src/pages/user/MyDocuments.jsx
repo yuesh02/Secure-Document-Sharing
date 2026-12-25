@@ -1,5 +1,7 @@
+import DocumentPreview from "../../components/DocumentPreview";
+import PrintSettings from "../../components/PrintSettings";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import api from "../../api/axios";
 import {
   Search,
@@ -21,8 +23,8 @@ import {
 
 const initialPolicy = {
   permissions: ["PRINT"],
+  shopPreview:false,
   maxCopies: "3",
-  maxEdits: "1",
   expiry: "",
 };
 
@@ -56,6 +58,7 @@ function formatSize(bytes) {
 function getDocumentStatus(policy) {
   if (!policy) return "Unprotected";
   if (policy.revoked) return "Revoked";
+  if (policy.currentPrintCount >= policy.maxPrintCount) return "Exhausted";
 
   if (new Date(policy.expiryTimestamp) <= new Date()) {
     return "Expired";
@@ -72,7 +75,7 @@ function MyDocuments() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
 
-  const [wizardOpen, setWizardOpen] = useState(false);
+  const [wizardOpen, setWizardOpen] = useState(() => new URLSearchParams(window.location.search).get("upload") === "1");
   const [step, setStep] = useState(1);
   const [file, setFile] = useState(null);
   const [policy, setPolicy] = useState(initialPolicy);
@@ -87,7 +90,7 @@ function MyDocuments() {
   const [error, setError] = useState("");
 
   // Load the owner's documents and their current policies.
-  const loadDocuments = async () => {
+  const loadDocuments = useCallback(async () => {
     setLoading(true);
     setPageError("");
 
@@ -136,11 +139,12 @@ function MyDocuments() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    loadDocuments();
-  }, []);
+    const timer = setTimeout(loadDocuments, 0);
+    return () => clearTimeout(timer);
+  }, [loadDocuments]);
 
   useEffect(() => {
     return () => {
@@ -168,19 +172,6 @@ function MyDocuments() {
     }));
   };
 
-  const togglePermission = (permission) => {
-    setPolicy((previous) => {
-      const exists = previous.permissions.includes(permission);
-
-      return {
-        ...previous,
-        permissions: exists
-          ? previous.permissions.filter((item) => item !== permission)
-          : [...previous.permissions.filter(item => permission === "PRINT" ? !["VIEW","DOWNLOAD"].includes(item) :
-              ["VIEW","DOWNLOAD"].includes(permission) ? item !== "PRINT" : true), permission],
-      };
-    });
-  };
 
   const resetWizard = () => {
     setStep(1);
@@ -266,14 +257,6 @@ function MyDocuments() {
       return false;
     }
 
-    if (
-      policy.permissions.includes("EDIT") &&
-      (!policy.maxEdits || Number(policy.maxEdits) < 1)
-    ) {
-      setError("Maximum edit count must be at least 1.");
-      return false;
-    }
-
     if (!policy.expiry) {
       setError("Please select an expiry date and time.");
       return false;
@@ -313,11 +296,9 @@ function MyDocuments() {
 
     const requestBody = {
       allowedActions: policy.permissions,
+      shopPreview:policy.shopPreview,
       maxPrintCount: policy.permissions.includes("PRINT")
         ? Number(policy.maxCopies)
-        : null,
-      maxEditCount: policy.permissions.includes("EDIT")
-        ? Number(policy.maxEdits)
         : null,
       expiryMinutes,
     };
@@ -378,6 +359,31 @@ function MyDocuments() {
     }
   };
 
+  const [receipts, setReceipts] = useState(null);
+  async function loadReceipts() {
+    try { const {data} = await api.get("/owners/me/print-receipts"); setReceipts(data); }
+    catch { setPageError("Unable to load print receipts."); }
+  }
+  const [grantNotice, setGrantNotice] = useState("");
+  const [grantPolicy, setGrantPolicy] = useState("");
+  const [directory, setDirectory] = useState([]);
+  const [grantDevice, setGrantDevice] = useState("");
+  const [settings,setSettings]=useState("DEFAULT/DEFAULT/DEFAULT/ALL");
+  const [grantCopies, setGrantCopies] = useState(1);
+  async function chooseGrant(policyId) {
+    try {
+      const {data} = await api.get("/print-directory");
+      setDirectory(data); setGrantDevice(""); setGrantCopies(1); setGrantPolicy(policyId);
+    } catch { setPageError("Unable to load verified workstations."); }
+  }
+  async function saveGrant(e) {
+    e.preventDefault();
+    try {
+      await api.post(`/policies/${grantPolicy}/exact-grant`, {device:grantDevice,copies:Number(grantCopies),settings});
+      setGrantPolicy(""); setGrantNotice(grantPolicy);
+    } catch (err) { setPageError(err.response?.data?.message || "Unable to preauthorize this job."); }
+  }
+
   const revokePolicy = async (document) => {
     if (!document.policy?.id) return;
 
@@ -422,6 +428,7 @@ function MyDocuments() {
   const statusStyles = {
     Protected: "bg-green-100 text-green-700",
     Expired: "bg-red-100 text-red-700",
+    Exhausted: "bg-slate-100 text-slate-600",
     Revoked: "bg-slate-100 text-slate-600",
     Unprotected: "bg-amber-100 text-amber-700",
   };
@@ -438,6 +445,16 @@ function MyDocuments() {
 
   return (
     <div className="space-y-6">
+      <section><button onClick={loadReceipts}>Show print receipts</button>
+        {receipts?.length === 0 && <p>No releases recorded.</p>}
+        {receipts?.map(r => <article key={r.transactionId} className="rounded border p-3">
+          <strong>{r.filename}</strong> · {r.shop} / {r.printer} · {r.copies} copies
+          <p>{r.status === "SPOOLED" ? "Submitted to printer" : r.status} · {r.remaining} remaining · {r.accessClosed ? "Access closed" : "Access active"}</p>
+          <p>{r.cleanupComplete ? "Server cleanup complete" : "Server copy retained or cleanup pending"}</p>
+          <small>Receipt {r.transactionId} · Version {r.version}</small>
+        </article>)}
+      </section>
+
       {/* Page heading */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -608,7 +625,24 @@ function MyDocuments() {
 
                     <td className="px-5 py-4">
                       <div className="flex items-center gap-3">
-                        {doc.policy && !doc.policy.revoked && (
+                        <DocumentPreview documentId={doc.id}/>
+                        {doc.status === "Protected" && <label><input type="checkbox" checked={doc.policy.shopPreview}
+                          onChange={async e=>{
+                            try {await api.post(`/policies/${doc.policy.id}/preview-setting`,{enabled:e.target.checked}); await loadDocuments();}
+                            catch {setPageError("Could not update shop preview permission.");}
+                          }}/> Allow shop preview</label>}
+                        {grantNotice === doc.policy?.id && <p role="status">Exact job preauthorized.</p>}
+                        {doc.status === "Protected" && <button onClick={() => chooseGrant(doc.policy.id)}>Preauthorize job</button>}
+                        {grantPolicy && grantPolicy === doc.policy?.id && <form onSubmit={saveGrant}>
+                          <label>Shop and printer <select required value={grantDevice} onChange={e=>setGrantDevice(e.target.value)}>
+                            <option value="">Choose workstation</option>
+                            {directory.map(d=><option key={d.id} value={d.id}>{d.shop} / {d.printer} ({d.id.slice(0,8)})</option>)}
+                          </select></label>
+                          <PrintSettings value={settings} onChange={setSettings}/>
+                          <label>Copies <input type="number" min="1" max="999" required value={grantCopies} onChange={e=>setGrantCopies(e.target.value)} /></label>
+                          <button>Authorize once</button><button type="button" onClick={()=>setGrantPolicy("")}>Cancel</button>
+                        </form>}
+                        {doc.status === "Protected" && (
                           <button
                             onClick={() => revokePolicy(doc)}
                             title="Revoke access policy"
@@ -765,34 +799,8 @@ function MyDocuments() {
                     Uploaded: {uploadedDocument?.filename}
                   </div>
 
-                  <div>
-                    <h4 className="mb-3 text-sm font-semibold text-slate-700">
-                      Access permissions
-                    </h4>
-
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      {[
-                        ["VIEW", "Allow viewing"],
-                        ["PRINT", "Restricted print via registered printer"],
-                        ["DOWNLOAD", "Allow downloading"],
-                        ["EDIT", "Allow edited version submission"],
-                      ].map(([value, label]) => (
-                        <label
-                          key={value}
-                          className="flex cursor-pointer items-center gap-3 rounded-lg border border-slate-200 p-3 text-sm text-slate-700 hover:bg-slate-50"
-                        >
-                          <input
-                            type="checkbox"
-                            checked={policy.permissions.includes(value)}
-                            onChange={() => togglePermission(value)}
-                            className="h-4 w-4 accent-blue-600"
-                          />
-                          {label}
-                        </label>
-                      ))}
-                    </div>
-                  </div>
-
+                  <label><input type="checkbox" checked={policy.shopPreview} onChange={e=>updatePolicy("shopPreview",e.target.checked)}/> Allow shops with the code to see a watermarked first page</label>
+                  <p>Printing requires an enrolled workstation and owner authorization.</p>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     {policy.permissions.includes("PRINT") && (
                       <div>
@@ -811,22 +819,7 @@ function MyDocuments() {
                       </div>
                     )}
 
-                    {policy.permissions.includes("EDIT") && (
-                      <div>
-                        <label className="mb-2 block text-sm font-medium text-slate-700">
-                          Maximum edit count
-                        </label>
-                        <input
-                          type="number"
-                          min="1"
-                          value={policy.maxEdits}
-                          onChange={(e) =>
-                            updatePolicy("maxEdits", e.target.value)
-                          }
-                          className="w-full rounded-lg border border-slate-200 px-4 py-3 text-sm outline-none focus:border-blue-500"
-                        />
-                      </div>
-                    )}
+
                   </div>
 
                   <div>
@@ -836,9 +829,7 @@ function MyDocuments() {
                     <input
                       type="datetime-local"
                       value={policy.expiry}
-                      min={new Date(Date.now() + 60000)
-                        .toISOString()
-                        .slice(0, 16)}
+
                       onChange={(e) =>
                         updatePolicy("expiry", e.target.value)
                       }
@@ -907,14 +898,6 @@ function MyDocuments() {
                       }
                     />
                     <SummaryRow
-                      label="Maximum edit count"
-                      value={
-                        createdPolicy?.maxEditCount == null
-                          ? "Not applicable"
-                          : String(createdPolicy.maxEditCount)
-                      }
-                    />
-                    <SummaryRow
                       label="Expiry"
                       value={formatDateTime(createdPolicy?.expiryTimestamp)}
                     />
@@ -927,18 +910,15 @@ function MyDocuments() {
                       value={String(createdPolicy?.currentPrintCount ?? 0)}
                     />
                     <SummaryRow
-                      label="Edits used"
-                      value={String(createdPolicy?.currentEditCount ?? 0)}
-                    />
-                    <SummaryRow
                       label="Policy status"
                       value={createdPolicy?.revoked ? "Revoked" : "Active"}
                     />
+                    <SummaryRow label="Manual access code" value={createdPolicy?.manualCode || "Unavailable"} />
                   </div>
 
                   <div className="rounded-lg border border-slate-200 p-3 text-left">
                     <p className="mb-2 text-xs font-semibold text-slate-500">
-                      BACKEND ACCESS TOKEN
+                      QR access token
                     </p>
                     <p className="break-all font-mono text-xs text-slate-700">
                       {accessToken}

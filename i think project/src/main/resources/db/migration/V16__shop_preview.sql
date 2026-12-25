@@ -1,0 +1,1 @@
+ALTER TABLE sp_access_policies ADD COLUMN shop_preview BOOLEAN NOT NULL DEFAULT FALSE;

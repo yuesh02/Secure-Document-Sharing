@@ -53,7 +53,7 @@ public class AccessService {
             audit.recordRejected(request.getRequestedBy(), request.getDocument(), AuditAction.PRINT_RELEASED, "Request is not approved or was already released");
             throw violation(ErrorCode.INVALID_STATE, "Request is not approved or was already released");
         }
-        int consumed = policies.consumePrint(request.getPolicy().getId(), now);
+        int consumed = policies.consumePrint(request.getCopies(), request.getPolicy().getId(), now);
         if (consumed != 1) {
             AccessPolicy policy = policies.findById(request.getPolicy().getId()).orElseThrow(this::notFoundPolicy);
             ErrorCode code = !now.isBefore(policy.getExpiryTimestamp()) ? ErrorCode.ACCESS_EXPIRED : ErrorCode.PRINT_LIMIT_REACHED;
@@ -65,16 +65,46 @@ public class AccessService {
         try {
             DocumentVersion version = versions.findByDocumentAndStatus(request.getDocument(), VersionStatus.ACTIVE).orElseThrow(this::notFoundVersion);
             encrypted = storage.read(version.getEncryptedPath());
+            if (!version.getId().equals(request.getAuthorizedVersion()) || !request.matchesContent(encrypted))
+                throw violation(ErrorCode.INVALID_STATE, "Document changed; fresh authorization required");
             var documentKey = keys.findById(request.getDocument().getId()).orElseThrow(this::notFoundKey);
             SecretKey key = crypto.unwrapKey(documentKey.getWrappedKey(), documentKey.getKeyVersion());
             plaintext = crypto.decrypt(encrypted, key);
             byte[] released = watermark.apply(plaintext, transactionId, request.getRequestedBy().getName(), now);
             audit.record(request.getRequestedBy(), request.getDocument(), AuditAction.PRINT_RELEASED, "Print released");
-            return new ReleasedDocument(transactionId, released);
+            return new ReleasedDocument(transactionId, released, request.getCopies(),request.getSettings());
         } finally {
             if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
             if (encrypted != null) Arrays.fill(encrypted, (byte) 0);
         }
+    }
+
+    @Transactional
+    public byte[] shopPreview(Long shopId,String token) throws java.io.IOException {
+        User shop=users.findById(shopId).filter(u->u.getRole()==Role.PRINT_SHOP && u.getStatus()==UserStatus.ACTIVE)
+                .orElseThrow(this::notFoundUser);
+        AccessPolicy policy=policyService.resolveToken(token);
+        guard.check(policy,PolicyAction.PRINT);
+        if(!policy.isShopPreview()) throw violation(ErrorCode.FORBIDDEN,"Shop preview is disabled");
+        Document document=policy.getDocument();
+        var version=versions.findByDocumentAndStatus(document,VersionStatus.ACTIVE).orElseThrow(this::notFoundVersion);
+        var key=keys.findById(document.getId()).orElseThrow(this::notFoundKey);
+        byte[] plain=crypto.decrypt(storage.read(version.getEncryptedPath()),crypto.unwrapKey(key.getWrappedKey(),key.getKeyVersion()));
+        try(var pdf=PrintableDocument.open(plain);var out=new java.io.ByteArrayOutputStream()){
+            var box=pdf.getPage(0).getCropBox();
+            float extent=Math.max(box.getWidth(),box.getHeight());
+            if(!Float.isFinite(extent)||extent<=0)throw new java.io.IOException("Invalid page dimensions");
+            var image=new org.apache.pdfbox.rendering.PDFRenderer(pdf).renderImage(0,Math.min(1f,720f/extent));
+            var g=image.createGraphics();
+            try {
+                g.setFont(new java.awt.Font("SansSerif",java.awt.Font.BOLD,18));
+                g.setColor(new java.awt.Color(70,70,70,128));
+                for(int y=24;y<image.getHeight();y+=96) g.drawString("PRINTSHARE PREVIEW / SHOP "+shopId,8,y);
+            } finally {g.dispose();}
+            javax.imageio.ImageIO.write(image,"png",out);
+            audit.record(shop,document,AuditAction.SHOP_PREVIEWED,"First-page preview viewed");
+            return out.toByteArray();
+        } finally {Arrays.fill(plain,(byte)0);}
     }
 
     @Transactional

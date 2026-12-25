@@ -1,7 +1,9 @@
+import DocumentPreview from "../../components/DocumentPreview";
+import PrintSettings from "../../components/PrintSettings";
 
 import { useEffect, useRef, useState } from "react";
 import { Html5Qrcode } from "html5-qrcode";
-import { useNavigate, Link } from "react-router-dom";
+import { Link } from "react-router-dom";
 import {
   ScanQrCode,
   Keyboard,
@@ -49,33 +51,23 @@ function QrScanner({ onScan, onError }) {
 }
 
 export default function ScanToken() {
-  const navigate = useNavigate();
+
 
   const [mode, setMode] = useState("manual");
+  const [devices, setDevices] = useState([]);
+  const [device, setDevice] = useState("");
+  const [settings,setSettings]=useState("DEFAULT/DEFAULT/DEFAULT/ALL");
+  const [copies, setCopies] = useState(1);
   const [token, setToken] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(null);
   const [scannerError, setScannerError] = useState("");
 
-  const [accessPdf, setAccessPdf] = useState("");
-  const [accessAction, setAccessAction] = useState("");
-  useEffect(() => () => { if (accessPdf) URL.revokeObjectURL(accessPdf); }, [accessPdf]);
-  async function accessDocument(action) {
-    setLoading(true);
-    setError("");
-    setAccessPdf("");
-    try {
-      const response = await api.post("/access/" + action, { token: token.trim() }, { responseType: "blob" });
-      setAccessAction(action);
-      setAccessPdf(URL.createObjectURL(response.data));
-    } catch (err) {
-      let message = "Unable to access the document.";
-      try { message = JSON.parse(await err.response.data.text()).message || message; } catch { /* Connection failed */ }
-      setError(message);
-    } finally { setLoading(false); }
-  }
-
+  useEffect(() => {
+    api.get("/shop/devices").then(({data}) => setDevices(data))
+      .catch(() => setError("Unable to load registered printers."));
+  }, []);
   const handleScan = (decodedText) => {
     setToken(decodedText.trim());
     setMode("manual");
@@ -103,6 +95,7 @@ export default function ScanToken() {
       const response = await api.post("/requests", {
         token: token.trim(),
         type: "PRINT",
+        copies: Number(copies), device, settings,
       });
 
       setSuccess(response.data);
@@ -249,6 +242,13 @@ export default function ScanToken() {
           {/* Manual Token */}
           {mode === "manual" && (
             <form onSubmit={submitRequest} className="space-y-5">
+              <label>Workstation printer <select required value={device} onChange={e => setDevice(e.target.value)}>
+                <option value="">Select a registered printer</option>
+                {devices.map(d => <option key={d.id} value={d.id}>{d.printer} ({d.id.slice(0,8)}) · {d.online ? "online" : "awaiting heartbeat"}</option>)}
+              </select></label>
+              <DocumentPreview key={token.trim()} token={token.trim()}/>
+              <PrintSettings value={settings} onChange={setSettings}/>
+                          <label>Copies <input required type="number" min="1" max="999" value={copies} onChange={e => setCopies(e.target.value)} /></label>
 
               <div className="text-center">
                 <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-blue-600">
@@ -311,13 +311,6 @@ export default function ScanToken() {
                   </>
                 )}
               </button>
-              <div className="flex gap-4">{["view", "download"].map(action =>
-                <button type="button" key={action} disabled={loading || !token.trim()} className="rounded-lg border px-4 py-2 capitalize" onClick={() => accessDocument(action)}>{action} PDF</button>)}</div>
-              {accessPdf && <section className="space-y-3">
-                {accessAction === "download" ? <a href={accessPdf} download="watermarked.pdf" className="text-blue-700 underline">Save watermarked PDF</a> :
-                  <iframe title="Watermarked document" src={accessPdf} className="h-96 w-full" />}
-                <button type="button" onClick={() => setAccessPdf("")}>Close document</button>
-              </section>}
             </form>
           )}
 

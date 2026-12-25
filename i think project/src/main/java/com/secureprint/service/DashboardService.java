@@ -29,5 +29,5 @@ public class DashboardService {
         return PageResponse.of(result.map(this::toResponse));
     }
     private Pageable pageable(int page,int size){return PageRequest.of(Math.max(0,page),Math.min(Math.max(1,size),100),Sort.by("requestedAt").descending());}
-    private ActionRequestResponse toResponse(ActionRequest r){return new ActionRequestResponse(r.getId(),r.getDocument().getId(),r.getPolicy().getId(),r.getType(),r.getRequestedBy().getId(),r.getStatus(),r.getRequestedAt(),r.getDecidedAt(),r.getReleasedAt(),r.getTransactionId());}
+    private ActionRequestResponse toResponse(ActionRequest r){return new ActionRequestResponse(r.getId(),r.getDocument().getId(),r.getPolicy().getId(),r.getType(),r.getRequestedBy().getId(),r.getStatus(),r.getRequestedAt(),r.getDecidedAt(),r.getReleasedAt(),r.getTransactionId(),r.getCopies(),r.getAuthorizedDevice(),r.getAuthorizedPrinter(),r.getAuthorizedVersion(),r.getSettings());}
 }

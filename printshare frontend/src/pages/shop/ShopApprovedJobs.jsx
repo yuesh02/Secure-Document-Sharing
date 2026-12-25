@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Printer,
   RefreshCw,
@@ -21,7 +21,7 @@ export default function ShopApprovedJobs() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  const loadJobs = async () => {
+  const loadJobs = useCallback(async () => {
     setLoading(true);
     setError("");
 
@@ -47,17 +47,17 @@ export default function ShopApprovedJobs() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
 
   useEffect(() => {
-    loadJobs();
-  }, [page]);
+    const timer = setTimeout(loadJobs, 0);
+    return () => clearTimeout(timer);
+  }, [loadJobs]);
 
   const [releaseBusy, setReleaseBusy] = useState(false);
   const [releaseMessage, setReleaseMessage] = useState("");
   const [devices,setDevices] = useState([]);
   const [deliveries,setDeliveries] = useState([]);
-  const [device,setDevice] = useState("");
   useEffect(() => { api.get("/shop/devices").then(({data}) => setDevices(data)).catch(() => setReleaseMessage("Unable to load registered printers.")); }, []);
   useEffect(() => {
     if (!devices.length) return;
@@ -70,8 +70,10 @@ export default function ShopApprovedJobs() {
   async function dispatch(job) {
     setReleaseBusy(true);
     try {
-      await api.post(`/requests/${job.id}/dispatch`, { device });
-      setReleaseMessage("Queued for two minutes. Start the paired workstation agent to collect the job.");
+      const { data } = await api.post(`/requests/${job.id}/dispatch`, { device: job.device });
+      setReleaseMessage(data.state === "QUEUED"
+        ? "Queued for two minutes. Keep the paired workstation online."
+        : "Current delivery status: " + (data.state === "SPOOLED" ? "Submitted to printer" : data.state));
     } catch(error) { setReleaseMessage(error.response?.data?.message || "Unable to queue job."); }
     finally { setReleaseBusy(false); }
   }
@@ -84,10 +86,8 @@ export default function ShopApprovedJobs() {
     <div className="space-y-6">
 
       {releaseMessage && <p role="alert">{releaseMessage}</p>}
-      {devices.length > 0 && <label>Registered printer <select value={device} onChange={e=>setDevice(e.target.value)}>
-        <option value="">Choose printer</option>{devices.map(d=><option key={d.id} value={d.id}>{d.printer}</option>)}</select></label>}
       {deliveries.length > 0 && <section className="rounded-xl border bg-white p-4"><h2>Recent printer deliveries</h2>
-        {deliveries.map(item=><p key={item.id} className="text-sm">{item.id} · {item.state}</p>)}</section>}
+        {deliveries.map(item=><p key={item.id} className="text-sm">{item.id} · {item.state === "SPOOLED" ? "Submitted to printer" : item.state}</p>)}</section>}
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
@@ -256,8 +256,8 @@ export default function ShopApprovedJobs() {
                     className="shrink-0 text-green-600"
                   />
                   <p className="text-xs text-slate-600">
-                    {job.type === "PRINT" ? (devices.length ? "Select a registered printer to dispatch this job." : "Ask your administrator to register a printer for this shop.") : "Edit approved"}
-                      {device && job.type === "PRINT" && <button disabled={releaseBusy} className="ml-4 text-blue-700" onClick={() => dispatch(job)}>Send to printer</button>}
+                    {job.printer || "New printer authorization required"}
+                      {job.device && job.type === "PRINT" && <button disabled={releaseBusy} className="ml-4 text-blue-700" onClick={() => dispatch(job)}>Send to printer</button>}
                   </p>
                 </div>
               </div>

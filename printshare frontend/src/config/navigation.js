@@ -10,7 +10,6 @@ import {
   Users,
   Store,
   ClipboardList,
-  FilePenLine,
 } from "lucide-react";
 
 export const navigation = {
@@ -38,11 +37,6 @@ export const navigation = {
           label: "Pending Approvals",
           path: "/user/approvals",
           icon: ClipboardCheck,
-        },
-        {
-          label: "Version History",
-          path: "/user/versions",
-          icon: History,
         },
       ],
     },
@@ -93,11 +87,6 @@ export const navigation = {
     {
       section: "WORKFLOW",
       items: [
-        {
-          label: "Submit Edit",
-          path: "/shop/submit-edit",
-          icon: FilePenLine,
-        },
         {
           label: "Request History",
           path: "/shop/history",

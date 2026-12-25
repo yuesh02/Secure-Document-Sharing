@@ -39,6 +39,8 @@ public class RequestService {
             policy = policies.resolveToken(input.token());
             if (input.type() != RequestType.PRINT) throw violation(ErrorCode.ACTION_NOT_ALLOWED, "Only PRINT requests are supported");
             guard.check(policy, PolicyAction.PRINT);
+            if (input.copies() != null && input.copies() > policy.getMaxPrintCount() - policy.getCurrentPrintCount())
+                throw violation(ErrorCode.PRINT_LIMIT_REACHED, "Insufficient remaining copies");
             if (requests.existsByPolicyAndRequestedByAndTypeAndStatus(policy, shop, RequestType.PRINT, RequestStatus.PENDING)) {
                 throw violation(ErrorCode.INVALID_STATE, "A pending request already exists");
             }
@@ -46,7 +48,19 @@ public class RequestService {
             reject(shop, policyOrNull(input.token()), ex.getMessage());
             throw ex;
         }
-        ActionRequest request = new ActionRequest(UUID.randomUUID(), policy.getDocument(), policy, RequestType.PRINT, shop, Instant.now(clock));
+        ActionRequest request = new ActionRequest(UUID.randomUUID(), policy.getDocument(), policy, RequestType.PRINT, shop, Instant.now(clock), input.copies() == null ? 1 : input.copies());
+        String printer=requests.registeredPrinter(input.device().toString(), shopId)
+                .orElseThrow(() -> violation(ErrorCode.INVALID_STATE, "Choose a registered workstation"));
+        DocumentVersion version=versionRepository.findByDocumentAndStatus(policy.getDocument(), VersionStatus.ACTIVE)
+                .orElseThrow(this::notFound);
+        byte[] digest = ActionRequest.contentDigest(storage.read(version.getEncryptedPath()));
+        request.bindPrinter(input.device(), printer, version.getId(), digest,input.settings());
+        if (requests.redeemGrant(policy.getId(), input.device().toString(), version.getId(), digest, request.getCopies(),request.getSettings()) == 1) {
+            request.setStatus(RequestStatus.APPROVED);
+            request.setDecidedAt(Instant.now(clock));
+            request.setDecisionNote("Owner preauthorized this exact workstation, version and copy count");
+            audit.record(policy.getDocument().getOwner(),policy.getDocument(),AuditAction.REQUEST_APPROVED,"Exact print grant redeemed");
+        }
         requests.save(request);
         audit.record(shop, policy.getDocument(), AuditAction.REQUEST_CREATED, "PRINT request created");
         return toResponse(request);
@@ -84,6 +98,14 @@ public class RequestService {
         if (request.getType() == RequestType.EDIT) {
             approveEdit(request, note);
             return;
+        }
+        AccessPolicy policy = request.getPolicy();
+        guard.check(policy, PolicyAction.PRINT);
+        if (policy.isRevoked() || request.getDocument().isDeleted()
+                || request.getCopies() > policy.getMaxPrintCount() - policy.getCurrentPrintCount()
+                || request.getAuthorizedDevice() == null
+                || requests.registeredPrinter(request.getAuthorizedDevice(),request.getRequestedBy().getId()).isEmpty()) {
+            throw violation(ErrorCode.INVALID_STATE, "This request needs a new print authorization");
         }
         int changed = requests.decide(id, RequestStatus.APPROVED.name(), note, Instant.now(clock));
         if (changed != 1) {
@@ -168,6 +190,6 @@ public class RequestService {
     }
     private ActionRequestResponse toResponse(ActionRequest r) {
         return new ActionRequestResponse(r.getId(), r.getDocument().getId(), r.getPolicy().getId(), r.getType(),
-                r.getRequestedBy().getId(), r.getStatus(), r.getRequestedAt(), r.getDecidedAt(), r.getReleasedAt(), r.getTransactionId());
+                r.getRequestedBy().getId(), r.getStatus(), r.getRequestedAt(), r.getDecidedAt(), r.getReleasedAt(), r.getTransactionId(),r.getCopies(),r.getAuthorizedDevice(),r.getAuthorizedPrinter(),r.getAuthorizedVersion(),r.getSettings());
     }
 }

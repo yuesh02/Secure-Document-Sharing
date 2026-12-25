@@ -1,0 +1,85 @@
+services:
+  portal:
+    build: ./printshare frontend
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${PORTAL_PORT:-3001}:8080"
+    environment:
+      API_UPSTREAM: api:8080
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+  api:
+    build: ./i think project
+    environment:
+      DB_URL: jdbc:mysql://db:3306/secureprint
+      DB_USERNAME: secureprint
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      APP_KEY_VERSION: ${APP_KEY_VERSION:-1}
+      APP_ADDITIONAL_KEYS: ${APP_ADDITIONAL_KEYS:-}
+      APP_MASTER_KEY: ${APP_MASTER_KEY:?Set a persistent base64-encoded 32-byte key}
+      JWT_SECRET: ${JWT_SECRET:?Set a random JWT secret}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      SECUREPRINT_ADMIN_TOTP_HEX: ${SECUREPRINT_ADMIN_TOTP_HEX:-}
+      SECUREPRINT_PORTAL_URL: ${PORTAL_ORIGIN:-http://localhost:3001}
+      CORS_ALLOWED_ORIGIN: ${PORTAL_ORIGIN:-http://localhost:3001}
+      APP_REFRESH_COOKIE_SECURE: ${SECURE_COOKIE:-true}
+      SECUREPRINT_PUBLIC_SIGNUP: ${PUBLIC_SIGNUP:-false}
+      SECUREPRINT_APPROVED_PRINTERS: ${APPROVED_PRINTERS:-}
+      SECUREPRINT_VERIFY_EMAIL: ${VERIFY_EMAIL:-false}
+      SECUREPRINT_MAIL_FROM: ${MAIL_FROM:-}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      SECUREPRINT_CONVERTER_URL: http://converter:8090/convert
+    volumes:
+      - documents:/app/storage
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/ready"]
+      interval: 15s
+      timeout: 5s
+      start_period: 60s
+      retries: 5
+    networks: [default, conversion]
+    depends_on:
+      db:
+        condition: service_healthy
+      converter:
+        condition: service_healthy
+    restart: unless-stopped
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: secureprint
+      MYSQL_USER: secureprint
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set a separate root password}
+    volumes:
+      - metadata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","127.0.0.1"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    restart: unless-stopped
+  converter:
+    build: ./i think project/converter
+    networks: [conversion]
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8090/healthz', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    read_only: true
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,noexec,size=192m,mode=1777
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 640m
+    pids_limit: 96
+    restart: unless-stopped
+networks:
+  conversion:
+    internal: true
+volumes:
+  documents:
+  metadata:

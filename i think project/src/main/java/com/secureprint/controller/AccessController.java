@@ -13,6 +13,14 @@ import org.springframework.web.bind.annotation.*;
 @RestController
 @RequestMapping("/requests")
 public class AccessController {
+    private final AccessService access;
+    public AccessController(AccessService access){this.access=access;}
+    @PostMapping("/preview")
+    @PreAuthorize("hasRole('PRINT_SHOP')")
+    public ResponseEntity<byte[]> preview(@AuthenticationPrincipal Long shop,@Valid @RequestBody TokenRequest token) throws java.io.IOException {
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.IMAGE_PNG).body(access.shopPreview(shop,token.token()));
+    }
+
     @GetMapping("/{id}/document")
     @PreAuthorize("hasRole('PRINT_SHOP')")
     public ResponseEntity<byte[]> print(@AuthenticationPrincipal Long shopId, @PathVariable UUID id) {

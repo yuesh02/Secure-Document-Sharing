@@ -50,7 +50,8 @@ export default function PrintShops() {
   }, [page, statusFilter]);
 
   useEffect(() => {
-    fetchShops();
+    const timer = setTimeout(fetchShops, 0);
+    return () => clearTimeout(timer);
   }, [fetchShops]);
 
   const [pairing, setPairing] = useState(null);
@@ -67,11 +68,9 @@ export default function PrintShops() {
     if (!id?.trim()) return;
     const reason=window.prompt("Record the printer-queue check and the operator’s findings");
     if (!reason?.trim()) return;
-    const decision=window.prompt("Enter REISSUE to request fresh owner approval, or CLOSE to record resolution.");
-    if (!["REISSUE","CLOSE"].includes(decision)) return;
     try {
-      await api.post(`/admin/device-jobs/${encodeURIComponent(id.trim())}/resolve`, {reissue:decision==="REISSUE",reason});
-      toast.success(decision==="REISSUE"?"Replacement request sent for owner approval":"Delivery marked resolved");
+      await api.post(`/admin/device-jobs/${encodeURIComponent(id.trim())}/resolve`, {reissue:false,reason});
+      toast.success("Delivery marked resolved");
     } catch(e) { toast.error(e.response?.data?.message || "Unable to resolve delivery"); }
   }
   async function revokeDevice() {

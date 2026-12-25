@@ -9,7 +9,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@RestController
+// Legacy implementation deliberately excluded from Spring MVC.
 @RequestMapping("/access")
 @PreAuthorize("hasRole('PRINT_SHOP')")
 public class PublicAccessController {

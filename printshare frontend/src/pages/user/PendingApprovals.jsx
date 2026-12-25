@@ -1,5 +1,5 @@
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { CheckCircle, XCircle, Clock, RefreshCw, FileText } from "lucide-react";
 import api from "../../api/axios";
 
@@ -13,7 +13,7 @@ export default function PendingApprovals() {
   const [totalPages, setTotalPages] = useState(0);
   const size = 10;
 
-  const loadRequests = async () => {
+  const loadRequests = useCallback(async () => {
     try {
       setLoading(true);
       setError("");
@@ -33,11 +33,12 @@ export default function PendingApprovals() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [page]);
 
   useEffect(() => {
-    loadRequests();
-  }, [page]);
+    const timer = setTimeout(loadRequests, 0);
+    return () => clearTimeout(timer);
+  }, [loadRequests]);
 
   const handleDecision = async (requestId, decision) => {
     const action = decision === "approve" ? "approve" : "reject";
@@ -171,7 +172,7 @@ export default function PendingApprovals() {
                 <div>
                   <p className="text-xs text-slate-500">Request type</p>
                   <p className="mt-1 text-sm font-medium text-slate-800">
-                    {request.type}
+                    {request.type} - {request.copies} copies · {request.settings} · {request.printer || "Unbound printer"} · Version {request.version || "unbound"}
                   </p>
                 </div>
 
