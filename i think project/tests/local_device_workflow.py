@@ -45,6 +45,15 @@ assert call("GET",f"/policies/{policy['id']}/qr",owner).content.startswith(b"\x8
 admin_docs=call("GET","/admin/documents?page=0&size=20",admin).json()["content"]
 assert any(row["id"]==doc for row in admin_docs)
 _,stranger=account("USER")
+versions_path=f"/documents/{doc}/versions"
+version=next(v for v in call("GET",versions_path,owner).json() if v["status"]=="ACTIVE")
+content_path=versions_path+"/"+version["id"]+"/content"
+assert call("GET",content_path,owner).content.startswith(b"%PDF")
+for actor in (shop,stranger):
+    for path in (versions_path,content_path):
+        denied=requests.get(base+path,headers={"Authorization":"Bearer "+actor},timeout=10)
+        assert denied.status_code in (403,404) and not denied.content.startswith(b"%PDF")
+print("Owner version preview passed. Shop and unrelated owner denied.")
 history=call("GET","/audit",owner).json()["content"]
 assert history and all(event["documentId"]==doc for event in history)
 assert call("GET","/audit",stranger).json()["totalElements"]==0

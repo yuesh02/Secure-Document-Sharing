@@ -32,11 +32,6 @@ app:
   cleanup-interval: ${CLEANUP_INTERVAL:PT1H}
   cleanup:
     interval-ms: ${CLEANUP_INTERVAL_MS:60000}
-  edit:
-    max-overlays: ${EDIT_MAX_OVERLAYS:50}
-    max-text-length: ${EDIT_MAX_TEXT_LENGTH:500}
-    min-font-size: ${EDIT_MIN_FONT_SIZE:6}
-    max-font-size: ${EDIT_MAX_FONT_SIZE:72}
   cors-allowed-origin: ${CORS_ALLOWED_ORIGIN:http://localhost:3000}
   admin-email: ${ADMIN_EMAIL:}
   admin-password: ${ADMIN_PASSWORD:}

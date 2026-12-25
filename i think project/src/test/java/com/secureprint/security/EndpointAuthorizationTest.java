@@ -17,11 +17,9 @@ class EndpointAuthorizationTest {
                 com.secureprint.controller.AccessController.class,
                 com.secureprint.controller.AuditController.class,
                 com.secureprint.controller.DocumentController.class,
-                com.secureprint.controller.EditController.class,
                 com.secureprint.controller.OwnerDashboardController.class,
                 com.secureprint.controller.OwnerRequestController.class,
                 com.secureprint.controller.PolicyController.class,
-                com.secureprint.controller.PublicAccessController.class,
                 com.secureprint.controller.RequestController.class,
                 com.secureprint.controller.VersionController.class
         };

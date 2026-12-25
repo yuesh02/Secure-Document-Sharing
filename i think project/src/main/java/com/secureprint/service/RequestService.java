@@ -19,16 +19,15 @@ public class RequestService {
     private final AuditService audit;
     private final Clock clock;
     private final PolicyGuard guard;
-    private final AccessPolicyRepository policyRepository;
     private final DocumentVersionRepository versionRepository;
     private final FileStorageService storage;
 
     public RequestService(ActionRequestRepository requests, PolicyService policies, UserRepository users,
                           AuditService audit, Clock clock, PolicyGuard guard,
-                          AccessPolicyRepository policyRepository, DocumentVersionRepository versionRepository,
+                          DocumentVersionRepository versionRepository,
                           FileStorageService storage) {
         this.requests=requests; this.policies=policies; this.users=users; this.audit=audit; this.clock=clock; this.guard=guard;
-        this.policyRepository=policyRepository; this.versionRepository=versionRepository; this.storage=storage;
+        this.versionRepository=versionRepository; this.storage=storage;
     }
 
     @Transactional
@@ -95,10 +94,9 @@ public class RequestService {
     @Transactional
     public void approve(Long ownerId, UUID id, String note) {
         ActionRequest request = ownerRequest(ownerId, id);
-        if (request.getType() == RequestType.EDIT) {
-            approveEdit(request, note);
-            return;
-        }
+
+        if (request.getType() != RequestType.PRINT)
+            throw violation(ErrorCode.ACTION_NOT_ALLOWED, "Only print requests can be approved");
         AccessPolicy policy = request.getPolicy();
         guard.check(policy, PolicyAction.PRINT);
         if (policy.isRevoked() || request.getDocument().isDeleted()
@@ -118,51 +116,13 @@ public class RequestService {
     @Transactional
     public void reject(Long ownerId, UUID id, String note) {
         ActionRequest request = ownerRequest(ownerId, id);
-        if (request.getType() == RequestType.EDIT) {
-            rejectEdit(request, note);
-            return;
-        }
+
         int changed = requests.decide(id, RequestStatus.REJECTED.name(), note, Instant.now(clock));
         if (changed != 1) {
             reject(request.getDocument().getOwner(), request.getDocument(), "Request is no longer pending");
             throw violation(ErrorCode.INVALID_STATE, "Request is no longer pending");
         }
         audit.record(request.getDocument().getOwner(), request.getDocument(), AuditAction.REQUEST_REJECTED, "Request rejected");
-    }
-
-    private void approveEdit(ActionRequest request, String note) {
-        Instant now = Instant.now(clock);
-        if (policyRepository.consumeEdit(request.getPolicy().getId(), now) != 1) {
-            AccessPolicy policy = policyRepository.findById(request.getPolicy().getId()).orElseThrow(this::notFound);
-            ErrorCode code = !now.isBefore(policy.getExpiryTimestamp()) ? ErrorCode.ACCESS_EXPIRED : ErrorCode.EDIT_LIMIT_REACHED;
-            audit.recordRejected(request.getDocument().getOwner(), request.getDocument(), AuditAction.EDIT_APPROVED, code.name());
-            throw violation(code, code == ErrorCode.ACCESS_EXPIRED ? "Access policy has expired" : "Edit limit has been reached");
-        }
-        DocumentVersion active = versionRepository.findByDocumentAndStatus(request.getDocument(), VersionStatus.ACTIVE)
-                .orElseThrow(() -> violation(ErrorCode.INVALID_STATE, "Active version not found"));
-        DocumentVersion pending = request.getPendingVersion();
-        if (pending == null || pending.getStatus() != VersionStatus.PENDING) {
-            throw violation(ErrorCode.INVALID_STATE, "Pending edit version is invalid");
-        }
-        active.setStatus(VersionStatus.ARCHIVED);
-        pending.setStatus(VersionStatus.ACTIVE);
-        versionRepository.save(active);
-        versionRepository.save(pending);
-        int changed = requests.decide(request.getId(), RequestStatus.APPROVED.name(), note, now);
-        if (changed != 1) throw violation(ErrorCode.INVALID_STATE, "Request is no longer pending");
-        audit.record(request.getDocument().getOwner(), request.getDocument(), AuditAction.EDIT_APPROVED, "Edit approved");
-    }
-
-    private void rejectEdit(ActionRequest request, String note) {
-        int changed = requests.decide(request.getId(), RequestStatus.REJECTED.name(), note, Instant.now(clock));
-        if (changed != 1) throw violation(ErrorCode.INVALID_STATE, "Request is no longer pending");
-        DocumentVersion pending = request.getPendingVersion();
-        if (pending != null) {
-            storage.delete(pending.getEncryptedPath());
-            pending.setStatus(VersionStatus.REJECTED);
-            versionRepository.save(pending);
-        }
-        audit.record(request.getDocument().getOwner(), request.getDocument(), AuditAction.EDIT_REJECTED, "Edit rejected");
     }
 
     private ActionRequest ownerRequest(Long ownerId, UUID id) {

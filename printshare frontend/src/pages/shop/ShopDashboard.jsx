@@ -233,10 +233,10 @@ export default function ShopDashboard() {
           </div>
 
           <Link
-            to="/shop/history"
+            to="/shop/requests"
             className="flex items-center gap-1 text-sm font-medium text-blue-600 hover:text-blue-700"
           >
-            View History
+            View requests
             <ArrowRight size={16} />
           </Link>
         </div>

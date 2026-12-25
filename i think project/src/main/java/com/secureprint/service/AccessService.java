@@ -107,38 +107,6 @@ public class AccessService {
         } finally {Arrays.fill(plain,(byte)0);}
     }
 
-    @Transactional
-    public ReleasedDocument viewOrDownload(Long shopId, String token, PolicyAction action) {
-        User shop = users.findById(shopId).orElseThrow(this::notFoundUser);
-        AccessPolicy policy;
-        try {
-            policy = policyService.resolveToken(token);
-            guard.check(policy, action);
-            if (policy.getActions().contains(PolicyAction.PRINT))
-                throw violation(ErrorCode.FORBIDDEN, "Restricted print requires a registered printer");
-        } catch (PolicyViolationException ex) {
-            audit.recordRejected(shop, null, action == PolicyAction.VIEW ? AuditAction.VIEW_RELEASED : AuditAction.DOWNLOAD_RELEASED, ex.getCode().name() + ": " + ex.getMessage());
-            throw ex;
-        }
-        UUID transactionId = UUID.randomUUID();
-        Instant now = Instant.now(clock);
-        byte[] plaintext = null;
-        byte[] encrypted = null;
-        try {
-            DocumentVersion version = versions.findByDocumentAndStatus(policy.getDocument(), VersionStatus.ACTIVE).orElseThrow(this::notFoundVersion);
-            encrypted = storage.read(version.getEncryptedPath());
-            var documentKey = keys.findById(policy.getDocument().getId()).orElseThrow(this::notFoundKey);
-            SecretKey key = crypto.unwrapKey(documentKey.getWrappedKey(), documentKey.getKeyVersion());
-            plaintext = crypto.decrypt(encrypted, key);
-            byte[] released = watermark.apply(plaintext, transactionId, shop.getName(), now);
-            audit.record(shop, policy.getDocument(), action == PolicyAction.VIEW ? AuditAction.VIEW_RELEASED : AuditAction.DOWNLOAD_RELEASED, "Document released");
-            return new ReleasedDocument(transactionId, released);
-        } finally {
-            if (plaintext != null) Arrays.fill(plaintext, (byte) 0);
-            if (encrypted != null) Arrays.fill(encrypted, (byte) 0);
-        }
-    }
-
     private PolicyViolationException notFoundUser() { return violation(ErrorCode.NOT_FOUND, "Shop not found"); }
     private PolicyViolationException notFound() { return violation(ErrorCode.NOT_FOUND, "Request not found"); }
     private PolicyViolationException notFoundPolicy() { return violation(ErrorCode.NOT_FOUND, "Policy not found"); }

@@ -86,20 +86,8 @@ function App() {
           element={<MyDocuments />}
         />
 
-        <Route
-          path="upload"
-          element={<Navigate to="/user/documents" replace />}
-        />
 
-        <Route
-          path="policies"
-          element={<Navigate to="/user/documents" replace />}
-        />
 
-        <Route
-          path="qr-access"
-          element={<Navigate to="/user/documents" replace />}
-        />
 
         <Route path="approvals" element={<PendingApprovals />} />
 
@@ -152,10 +140,6 @@ function App() {
 
 
 
-        <Route
-          path="history"
-          element={<ShopRequests />}
-        />
 
         <Route
           path="settings"

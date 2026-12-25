@@ -8,6 +8,8 @@ dist/
 # Local runtime and database files
 .local/
 .local-review/
+**/.github/modernize/
+/printshare frontend/secure-print/
 storage/
 uploads/
 *.pdf

@@ -85,16 +85,6 @@ export const navigation = {
       ],
     },
     {
-      section: "WORKFLOW",
-      items: [
-        {
-          label: "Request History",
-          path: "/shop/history",
-          icon: ClipboardList,
-        },
-      ],
-    },
-    {
       section: "ACCOUNT",
       items: [
         {
