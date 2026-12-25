@@ -14,10 +14,12 @@ import java.util.UUID;
 @PreAuthorize("hasRole('USER')")
 public class DocumentController {
     private final DocumentService documents;
-    public DocumentController(DocumentService documents) { this.documents = documents; }
+    private final com.secureprint.service.RetryService retries;
+    public DocumentController(DocumentService documents, com.secureprint.service.RetryService retries) { this.retries=retries; this.documents = documents; }
     @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    public ResponseEntity<DocumentResponse> upload(@AuthenticationPrincipal Long ownerId, @RequestPart("file") MultipartFile file) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(documents.upload(ownerId, file));
+    public ResponseEntity<DocumentResponse> upload(@AuthenticationPrincipal Long ownerId, @RequestPart("file") MultipartFile file,
+            @RequestHeader(value="Idempotency-Key",required=false) UUID key) throws java.io.IOException {
+        return ResponseEntity.status(HttpStatus.CREATED).body(retries.upload(ownerId,key,file));
     }
     @GetMapping
     public DocumentPageResponse list(@AuthenticationPrincipal Long ownerId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {

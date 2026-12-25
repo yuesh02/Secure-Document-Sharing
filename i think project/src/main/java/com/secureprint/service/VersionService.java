@@ -16,12 +16,12 @@ public class VersionService {
     private final DocumentVersionRepository versions;
     private final DocumentKeyRepository keys;
     private final CryptoService crypto;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
     private final AuditService audit;
 
     public VersionService(DocumentRepository documents, DocumentVersionRepository versions,
                           DocumentKeyRepository keys, CryptoService crypto,
-                          FileStorageService storage, AuditService audit) {
+                          BlobStorage storage, AuditService audit) {
         this.documents = documents;
         this.versions = versions;
         this.keys = keys;

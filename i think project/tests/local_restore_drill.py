@@ -104,8 +104,13 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
         restored=folder/"restored"
         subprocess.run([sys.executable,"ops/restore.py","--archive",str(archive),"--target-dir",str(restored),"--empty-database","drill_restored"],env=env,check=True)
         assert original==digests(restored/"storage")
+        env.update(APP_ADDITIONAL_KEYS="2:"+base64.b64encode(secrets.token_bytes(32)).decode(),
+                   APP_KEY_VERSION="2", PRINTSHARE_REWRAP_ON_START="true")
         app=start("drill_restored",restored/"storage")
         pdf()
+        versions=subprocess.check_output([*cli[:-1],"SELECT DISTINCT key_version FROM drill_restored.sp_document_keys"],env=env,text=True)
+        assert versions.strip().splitlines()[-1]=="2"
+        print("Restored document keys rewrapped to version 2 and document opened.")
         print("Encrypted backup restored into an empty database; restored account authenticated and its protected document opened.")
     finally:
         if app is not None:app.terminate();app.wait()

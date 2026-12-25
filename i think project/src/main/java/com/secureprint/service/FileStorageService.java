@@ -7,7 +7,8 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
-public class FileStorageService {
+public class FileStorageService implements BlobStorage {
+    @org.springframework.beans.factory.annotation.Autowired private UploadJournal journal;
     private final Path baseDirectory;
     public FileStorageService(@Value("${app.storage-directory}") String directory) {
         this.baseDirectory = Paths.get(directory).toAbsolutePath().normalize();
@@ -19,7 +20,11 @@ public class FileStorageService {
         Path target = resolve(filename);
         Path temp;
         try {
-            temp = Files.createTempFile(baseDirectory, ".upload-", ".tmp");
+            if(journal!=null) {
+                journal.reserve(filename);
+                journal.attach(filename);
+            }
+            temp = Files.createFile(resolve(filename+".tmp"));
             Files.write(temp, encryptedBlob, StandardOpenOption.TRUNCATE_EXISTING);
             try { Files.move(temp, target, StandardCopyOption.ATOMIC_MOVE); }
             catch (AtomicMoveNotSupportedException ex) { Files.move(temp, target); }
@@ -38,7 +43,7 @@ public class FileStorageService {
     }
     private Path resolve(String relativePath) {
         Path resolved = baseDirectory.resolve(relativePath).normalize();
-        if (!resolved.startsWith(baseDirectory) || relativePath.contains("\\") || relativePath.contains("/")) {
+        if (Files.isSymbolicLink(resolved) || !resolved.getParent().equals(baseDirectory) || !resolved.startsWith(baseDirectory) || relativePath.contains("\\") || relativePath.contains("/")) {
             throw new IllegalArgumentException("Invalid storage path");
         }
         return resolved;

@@ -52,7 +52,22 @@ public final class StartupSecurity implements ApplicationContextInitializer<Conf
             checkKey("APP_ADDITIONAL_KEYS", pair[1], used);
         }
         String mail = env.getProperty("RESEND_API_KEY","");
-        if (!mail.isBlank() || env.getProperty("SECUREPRINT_VERIFY_EMAIL",Boolean.class,false)) {
+        boolean smtp=!env.getProperty("spring.mail.host","").isBlank();
+        boolean verify=env.getProperty("SECUREPRINT_VERIFY_EMAIL",Boolean.class,false);
+        if(smtp || verify || !mail.isBlank()) {
+            if(env.getProperty("SECUREPRINT_MAIL_FROM","").isBlank()) throw invalid("SECUREPRINT_MAIL_FROM");
+            if(!env.getProperty("SECUREPRINT_PORTAL_URL","").startsWith("https://")) throw invalid("SECUREPRINT_PORTAL_URL");
+        }
+        if(smtp) {
+            if(required(env,"spring.mail.username").isBlank()) throw invalid("spring.mail.username");
+            String password=required(env,"spring.mail.password");
+            if(password.length()<16) throw invalid("spring.mail.password");
+            checkBytes("spring.mail.password",password.getBytes(StandardCharsets.UTF_8),used);
+            for(String name:List.of("auth","starttls.enable","starttls.required","ssl.checkserveridentity"))
+                if(!env.getProperty("spring.mail.properties.mail.smtp."+name,Boolean.class,false))
+                    throw invalid("mail.smtp."+name);
+        }
+        if (!mail.isBlank() || (verify && !smtp)) {
             if (mail.strip().length()<16) throw invalid("RESEND_API_KEY");
             checkBytes("RESEND_API_KEY",mail.getBytes(StandardCharsets.UTF_8),used);
         }

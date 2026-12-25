@@ -31,7 +31,10 @@ public class DeviceController {
         jobs.reconcile(admin,id,r.reissue(),r.reason());
     }
     @GetMapping("/shop/device-jobs") @PreAuthorize("hasRole('PRINT_SHOP')")
-    public List<DeviceJobs.Job> recent(@AuthenticationPrincipal Long shop){return jobs.recent(shop);}
+    public List<DeviceJobs.Job> recent(@AuthenticationPrincipal Long shop,
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="20") int size){
+        return jobs.recent(shop,Math.max(0,page),Math.max(1,Math.min(size,100)));
+    }
     @PostMapping("/requests/{id}/dispatch") @PreAuthorize("hasRole('PRINT_SHOP')")
     public DeviceJobs.Job dispatch(@AuthenticationPrincipal Long shop,@PathVariable UUID id,@Valid @RequestBody Dispatch r){return jobs.queue(shop,id,r.device());}
     @PostMapping("/agent/claim")

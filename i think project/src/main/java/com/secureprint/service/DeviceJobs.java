@@ -15,7 +15,10 @@ import java.util.*;
 public class DeviceJobs {
     public record Device(String id,String printer,boolean online) {}
     public record Enrollment(String id,String secret) {}
-    public record Job(String id,String state) {}
+    public enum JobState { QUEUED, CLAIMED, SPOOLED, OUTCOME_UNKNOWN, FAILED, EXPIRED, REISSUE_REQUESTED, RESOLVED }
+    public record Job(String id,JobState state) {
+        Job(String id,String state) { this(id,JobState.valueOf(state)); }
+    }
     public record Payload(String id,String printer,ReleasedDocument pdf) {}
     private record Identity(String id,long shop,String printer) {}
     private final JdbcTemplate db;
@@ -47,7 +50,7 @@ public class DeviceJobs {
         db.update("UPDATE sp_print_devices SET revoked=true WHERE id=?",id.toString());
     }
     private Identity authenticate(String secret) {
-        return db.query("SELECT d.id,d.shop_id,d.printer FROM sp_print_devices d JOIN sp_users u ON d.shop_id=u.id WHERE d.secret_hash=? AND u.status='ACTIVE' AND d.revoked=false",
+        return db.query("SELECT d.id,d.shop_id,d.printer FROM sp_print_devices d JOIN sp_users u ON d.shop_id=u.id WHERE d.secret_hash=? AND u.status='ACTIVE' AND d.revoked=false FOR UPDATE",
                 (r,n)->new Identity(r.getString(1),r.getLong(2),r.getString(3)),digest(secret)).stream().filter(d -> approvedPrinter(d.printer())).findFirst()
                 .orElseThrow(()->new UnauthorizedException("Invalid device"));
     }
@@ -97,9 +100,9 @@ public class DeviceJobs {
         var release=access.release(d.shop(),UUID.fromString(job[1]));
         return new Payload(job[0],d.printer(),release);
     }
-    public List<Job> recent(long shop) {
-        return db.query("SELECT j.id,CASE WHEN j.state='QUEUED' AND j.expires_at<=CURRENT_TIMESTAMP THEN 'EXPIRED' WHEN j.state='CLAIMED' AND j.updated_at<CURRENT_TIMESTAMP - INTERVAL 5 MINUTE THEN 'OUTCOME_UNKNOWN' ELSE j.state END FROM sp_device_jobs j JOIN sp_print_devices d ON d.id=j.device_id WHERE d.shop_id=? ORDER BY j.updated_at DESC LIMIT 20",
-                (r,n)->new Job(r.getString(1),r.getString(2)),shop);
+    public List<Job> recent(long shop,int page,int size) {
+        return db.query("SELECT j.id,CASE WHEN j.state='QUEUED' AND j.expires_at<=CURRENT_TIMESTAMP THEN 'EXPIRED' WHEN j.state='CLAIMED' AND j.updated_at<CURRENT_TIMESTAMP - INTERVAL 5 MINUTE THEN 'OUTCOME_UNKNOWN' ELSE j.state END FROM sp_device_jobs j JOIN sp_print_devices d ON d.id=j.device_id WHERE d.shop_id=? ORDER BY j.updated_at DESC,j.id LIMIT ? OFFSET ?",
+                (r,n)->new Job(r.getString(1),r.getString(2)),shop,size,(long)size*page);
     }
     public record Review(String id, String shop, String printer, int copies, java.time.Instant updated) {}
 
@@ -130,10 +133,11 @@ public class DeviceJobs {
                 FROM sp_action_requests r JOIN sp_device_jobs j ON j.request_id=r.id WHERE j.id=?
                 """,actor,state+" "+job+" "+reason,job.toString());
     }
+    @Transactional
     public void finish(String secret,UUID job,boolean submitted) {
         Identity d=authenticate(secret);
         String state=submitted?"SPOOLED":"OUTCOME_UNKNOWN";
-        if(db.update("UPDATE sp_device_jobs SET state=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND device_id=? AND state IN ('CLAIMED',?)",state,job.toString(),d.id(),state)==0) {
+        if(db.update("UPDATE sp_device_jobs SET state=?,updated_at=CURRENT_TIMESTAMP WHERE id=? AND device_id=? AND state='CLAIMED'",state,job.toString(),d.id())==0) {
             var current=db.queryForList("SELECT state FROM sp_device_jobs WHERE id=? AND device_id=?",String.class,job.toString(),d.id());
             if(!current.equals(List.of(state))) throw new ConflictException("Unknown or closed job");
         }

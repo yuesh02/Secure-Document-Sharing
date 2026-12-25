@@ -16,15 +16,26 @@ public class PolicyGuard {
         this.clock = clock;
     }
 
+    public enum State { ACTIVE, REVOKED, EXPIRED, EXHAUSTED }
+
+    public State state(AccessPolicy policy) {
+        if (policy.isRevoked()) return State.REVOKED;
+        if (!clock.instant().isBefore(policy.getExpiryTimestamp())) return State.EXPIRED;
+        if (policy.getMaxPrintCount()!=null && policy.getCurrentPrintCount()>=policy.getMaxPrintCount())
+            return State.EXHAUSTED;
+        return State.ACTIVE;
+    }
+
     public void check(AccessPolicy policy, PolicyAction action) {
         if (!policy.getActions().contains(action)) {
             throw new PolicyViolationException(ErrorCode.ACTION_NOT_ALLOWED, "Requested action is not allowed");
         }
-        if (!Instant.now(clock).isBefore(policy.getExpiryTimestamp())) {
+        State state = state(policy);
+        if (state == State.REVOKED) throw new PolicyViolationException(ErrorCode.FORBIDDEN,"Access revoked");
+        if (state == State.EXPIRED) {
             throw new PolicyViolationException(ErrorCode.ACCESS_EXPIRED, "Access policy has expired");
         }
-        if (action == PolicyAction.PRINT && policy.getMaxPrintCount() != null
-                && policy.getCurrentPrintCount() >= policy.getMaxPrintCount()) {
+        if (action == PolicyAction.PRINT && state == State.EXHAUSTED) {
             throw new PolicyViolationException(ErrorCode.PRINT_LIMIT_REACHED, "Print limit has been reached");
         }
         if (action == PolicyAction.EDIT && policy.getMaxEditCount() != null

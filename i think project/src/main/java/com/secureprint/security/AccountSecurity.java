@@ -25,6 +25,8 @@ public class AccountSecurity {
     private final UserRepository users;
     private final PasswordEncoder passwords;
     private final ObjectMapper json;
+    @org.springframework.beans.factory.annotation.Autowired
+    private org.springframework.beans.factory.ObjectProvider<org.springframework.mail.javamail.JavaMailSender> smtp;
     private final Clock clock;
     @Value("${RESEND_API_KEY:}") private String mailKey;
     @Value("${SECUREPRINT_MAIL_FROM:}") private String sender;
@@ -68,7 +70,7 @@ public class AccountSecurity {
     public void onSignup(User u){if(verifyEmail)issue(u,"verify");}
     @Transactional
     public void request(String email,String purpose){
-        if(mailKey.isBlank())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Email service is not configured");
+        if(mailKey.isBlank() && smtp.getIfAvailable()==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"Email service is not configured");
         users.findByEmailIgnoreCase(email).filter(u->u.getStatus()!=UserStatus.DISABLED)
                 .filter(u->!"verify".equals(purpose)||!u.isEmailVerified()).ifPresent(u->issue(u,purpose));
     }
@@ -82,6 +84,16 @@ public class AccountSecurity {
         db.update("INSERT INTO sp_account_links VALUES(?,?,?,CURRENT_TIMESTAMP + INTERVAL 20 MINUTE) ON DUPLICATE KEY UPDATE digest=VALUES(digest),expires_at=VALUES(expires_at)",u.getId(),purpose,digest(token));
         String url=portal+"/account/"+purpose+"#"+token;
         try{
+            var server=smtp.getIfAvailable();
+            if(server!=null) {
+                var message=new org.springframework.mail.SimpleMailMessage();
+                message.setFrom(sender);
+                message.setTo(u.getEmail());
+                message.setSubject("reset".equals(purpose)?"Reset your PrintShare password":"Verify your PrintShare email");
+                message.setText("Open this link within 20 minutes:\n"+url);
+                server.send(message);
+                return;
+            }
             var body=json.writeValueAsString(Map.of("from",sender,"to",List.of(u.getEmail()),"subject",
                     purpose.equals("reset")?"Reset your Secure Print password":"Verify your Secure Print email",
                     "text","Open this link within 20 minutes:\n"+url));

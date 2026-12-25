@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory() as tmp:
             migrations = sorted((root / "src/main/resources/db" / name).glob("V*.sql"),
                                 key=lambda p: int(p.name.split("__")[0][1:]))
             schema = name.replace("-", "_")
+            migrations += sorted((root / "src/main/resources/db/common").glob("V*.sql"))
             sql(f"CREATE DATABASE {schema}; USE {schema};\n" +
                 "\n".join(p.read_text() for p in migrations))
         sql("""CREATE DATABASE race; USE race; CREATE TABLE sp_access_policies (
@@ -70,6 +71,7 @@ with tempfile.TemporaryDirectory() as tmp:
                        SECURE_PRINT_API_URL=f"http://127.0.0.1:{api_port}", SECURE_PRINT_PDF_OUTPUT=tmp+"/output")
             env["SECUREPRINT_ADMIN_TOTP_HEX"] = ""
             env["SPRING_PROFILES_ACTIVE"] = "local"
+            env["APP_OPERATIONS_INTERVAL_MS"]="2000"
             with tempfile.TemporaryFile() as log:
                 # Terminate the JVM itself, even when PATH points at Oracle's Windows launcher.
                 java = "java"
@@ -79,6 +81,10 @@ with tempfile.TemporaryDirectory() as tmp:
                     home = next(line.split("=", 1)[1].strip() for line in settings.splitlines()
                                 if line.strip().startswith("java.home ="))
                     java = str(pathlib.Path(home) / "bin" / "java.exe")
+                if "--mail-only" in sys.argv:
+                    import smtp_drill
+                    smtp_drill.run(java,os.environ.get("PRINTSHARE_TEST_JAR","target/secure-print-0.0.1-SNAPSHOT.jar"),env,log)
+                    sys.exit(0)
                 app=subprocess.Popen([java,"-jar",os.environ.get("PRINTSHARE_TEST_JAR","target/secure-print-0.0.1-SNAPSHOT.jar")],cwd=root,env=env,stdout=log,stderr=log)
                 try:
                     for attempt in range(100):
@@ -90,6 +96,19 @@ with tempfile.TemporaryDirectory() as tmp:
                             if requests.get(env["SECURE_PRINT_API_URL"]+"/ready",timeout=2).ok:break
                         except requests.ConnectionError: pass
                         time.sleep(1)
+                    store=pathlib.Path(env["STORAGE_DIRECTORY"])
+                    for name in ["aborted.bin","aborted.bin.tmp"]:
+                        (store/name).write_bytes(b"orphan")
+                    sql("""USE workflow;
+                        INSERT INTO sp_upload_intents VALUES('aborted.bin',NOW()-INTERVAL 11 MINUTE);
+                        INSERT INTO sp_audit_logs(id,action,status,details,timestamp)
+                        VALUES(UUID_TO_BIN(UUID()),'UPLOAD','SUCCESS','purge fixture',NOW()-INTERVAL 91 DAY);""")
+                    for _ in range(20):
+                        if (not any(store.glob("aborted.bin*")) and
+                            sql("USE workflow; SELECT COUNT(*) FROM sp_audit_logs WHERE details='purge fixture'")=="0"): break
+                        time.sleep(1)
+                    else: raise AssertionError("Crash recovery or audit retention failed")
+                    print("Abandoned upload intent and staging files recovered. Old audit fixture purged.")
                     subprocess.run([sys.executable,"tests/local_device_workflow.py"],cwd=root,env=env,check=True,timeout=240)
                     # Age only our synthetic fixtures on the private server.
                     sql("""USE workflow;
@@ -125,7 +144,10 @@ with tempfile.TemporaryDirectory() as tmp:
                     app.terminate()
                     app.wait(timeout=30)
                 log.seek(0)
-                assert b"ADMIN MFA DISABLED" in log.read(), "Missing password-only startup warning"
+                output=log.read()
+                for warning in [b"InvalidDefinitionException",b"Using generated security password",b"Flyway upgrade recommended"]:
+                    assert warning not in output,warning
+                assert b"ADMIN MFA DISABLED" in output, "Missing password-only startup warning"
                 print("Verified admin MFA disabled startup warning.")
     finally:
         subprocess.run(["mysqladmin", *client, "shutdown"], capture_output=True)

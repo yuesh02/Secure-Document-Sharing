@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.UUID;
 import java.util.Set;
 import java.util.HashSet;
+@org.hibernate.annotations.DynamicUpdate
 @Entity @Table(name="sp_access_policies")
 public class AccessPolicy {
     @Id private UUID id;

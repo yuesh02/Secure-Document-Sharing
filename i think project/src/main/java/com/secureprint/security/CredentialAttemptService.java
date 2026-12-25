@@ -28,7 +28,7 @@ public class CredentialAttemptService {
                 subject, ipAddress, endpoint);
     }
 
-    @Transactional
+    @Transactional(propagation=org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
     public void recordFailure(String subject, String ipAddress, String endpoint) {
         jdbc.update("""
             INSERT INTO sp_credential_attempts
@@ -37,7 +37,7 @@ public class CredentialAttemptService {
             ON DUPLICATE KEY UPDATE
                 failure_count = failure_count + 1,
                 locked_until = CASE
-                    WHEN failure_count + 1 >= ? THEN DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 15 MINUTE)
+                    WHEN failure_count >= ? THEN DATE_ADD(CURRENT_TIMESTAMP(6), INTERVAL 15 MINUTE)
                     ELSE locked_until
                 END,
                 updated_at = CURRENT_TIMESTAMP(6)

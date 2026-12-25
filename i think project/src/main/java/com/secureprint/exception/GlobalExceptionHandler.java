@@ -37,9 +37,21 @@ public class GlobalExceptionHandler {
     ResponseEntity<Map<String,Object>> denied(HttpServletRequest r){ return response(HttpStatus.FORBIDDEN,ErrorCode.FORBIDDEN,"Access denied",r); }
     @ExceptionHandler(org.springframework.web.server.ResponseStatusException.class)
     ResponseEntity<Map<String,Object>> unavailable(org.springframework.web.server.ResponseStatusException e,HttpServletRequest r){ return response(HttpStatus.valueOf(e.getStatusCode().value()),ErrorCode.INVALID_STATE,e.getReason(),r); }
+    @ExceptionHandler({org.springframework.http.converter.HttpMessageNotReadableException.class,
+        org.springframework.web.method.annotation.MethodArgumentTypeMismatchException.class,
+        org.springframework.web.bind.MissingServletRequestParameterException.class,
+        org.springframework.web.bind.MissingRequestHeaderException.class,
+        org.springframework.web.multipart.support.MissingServletRequestPartException.class})
+    ResponseEntity<Map<String,Object>> malformed(HttpServletRequest r) {
+        return response(HttpStatus.BAD_REQUEST, ErrorCode.VALIDATION_ERROR, "Invalid request", r);
+    }
+    @ExceptionHandler(org.springframework.dao.ConcurrencyFailureException.class)
+    ResponseEntity<Map<String,Object>> retry(HttpServletRequest r) {
+        return response(HttpStatus.CONFLICT, ErrorCode.INVALID_STATE, "Concurrent update. Retry the same request.", r);
+    }
     @ExceptionHandler(Exception.class)
     ResponseEntity<Map<String,Object>> generic(Exception e,HttpServletRequest r){
-        log.error("Unhandled request failure: {}", e.getClass().getName(), e);
+        log.error("Unhandled request failure: {}", e.getClass().getName());
         return response(HttpStatus.INTERNAL_SERVER_ERROR,ErrorCode.INVALID_STATE,"Request failed",r);
     }
     static ResponseEntity<Map<String,Object>> response(HttpStatus s,ErrorCode c,String m,HttpServletRequest r) {

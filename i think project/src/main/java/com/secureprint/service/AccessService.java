@@ -19,7 +19,7 @@ public class AccessService {
     private final DocumentKeyRepository keys;
     private final DocumentVersionRepository versions;
     private final CryptoService crypto;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
     private final WatermarkService watermark;
     private final PolicyService policyService;
     private final PolicyGuard guard;
@@ -28,7 +28,7 @@ public class AccessService {
     private final Clock clock;
 
     public AccessService(ActionRequestRepository requests, AccessPolicyRepository policies, DocumentKeyRepository keys,
-                         DocumentVersionRepository versions, CryptoService crypto, FileStorageService storage,
+                         DocumentVersionRepository versions, CryptoService crypto, BlobStorage storage,
                          WatermarkService watermark, PolicyService policyService, PolicyGuard guard,
                          AuditService audit, UserRepository users, Clock clock) {
         this.requests=requests; this.policies=policies; this.keys=keys; this.versions=versions; this.crypto=crypto;

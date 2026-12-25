@@ -6,7 +6,6 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-@Component
 public class InMemoryRateLimiter implements RateLimiter {
     private final int limit;
     private final long windowMillis;

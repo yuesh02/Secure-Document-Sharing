@@ -1,4 +1,15 @@
 spring:
+  mail:
+    port: 587
+    properties:
+      mail.smtp:
+        auth: true
+        starttls.enable: true
+        starttls.required: true
+        ssl.checkserveridentity: true
+        connectiontimeout: 5000
+        timeout: 10000
+        writetimeout: 10000
   servlet:
     multipart:
       max-file-size: ${UPLOAD_MAX_BYTES:10485760}

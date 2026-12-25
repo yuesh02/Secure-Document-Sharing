@@ -25,7 +25,7 @@ public interface AccessPolicyRepository extends JpaRepository<AccessPolicy, UUID
     java.util.Optional<AccessPolicy> findFirstByDocumentAndRevokedFalseOrderByCreatedAtDesc(Document document);
     java.util.Optional<AccessPolicy> findByTokenHash(byte[] tokenHash);
     @org.springframework.data.jpa.repository.Modifying
-    @org.springframework.data.jpa.repository.Query("update AccessPolicy p set p.revoked = true, p.token = null where p.document = :document")
+    @org.springframework.data.jpa.repository.Query("update AccessPolicy p set p.revoked = true, p.token = null, p.tokenHash=null, p.manualHash=null, p.tokenCiphertext=null, p.manualCiphertext=null where p.document = :document")
     void revokeAllByDocument(@org.springframework.data.repository.query.Param("document") Document document);
     @org.springframework.data.jpa.repository.Modifying
     @org.springframework.data.jpa.repository.Query(value = "UPDATE sp_access_policies SET token = NULL, manual_hash = CASE WHEN current_print_count + :copies >= max_print_count THEN NULL ELSE manual_hash END, manual_ciphertext = CASE WHEN current_print_count + :copies >= max_print_count THEN NULL ELSE manual_ciphertext END, token_hash = CASE WHEN current_print_count + :copies >= max_print_count THEN NULL ELSE token_hash END, token_ciphertext = CASE WHEN current_print_count + :copies >= max_print_count THEN NULL ELSE token_ciphertext END, current_print_count = current_print_count + :copies WHERE id = :id AND revoked = false AND :copies BETWEEN 1 AND 999 AND :copies <= max_print_count - current_print_count AND expiry_timestamp > :now", nativeQuery = true)

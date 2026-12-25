@@ -14,12 +14,14 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/requests")
 public class RequestController {
     private final RequestService requests;
-    public RequestController(RequestService requests) { this.requests = requests; }
+    private final com.secureprint.service.RetryService retries;
+    public RequestController(RequestService requests, com.secureprint.service.RetryService retries) { this.retries=retries; this.requests = requests; }
 
     @PostMapping
     @PreAuthorize("hasRole('PRINT_SHOP')")
-    public ResponseEntity<ActionRequestResponse> create(@AuthenticationPrincipal Long shopId, @Valid @RequestBody CreateRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(requests.create(shopId, request));
+    public ResponseEntity<ActionRequestResponse> create(@AuthenticationPrincipal Long shopId, @Valid @RequestBody CreateRequest request,
+            @RequestHeader(value="Idempotency-Key",required=false) UUID key) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(retries.create(shopId,key,request));
     }
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('PRINT_SHOP','USER')")

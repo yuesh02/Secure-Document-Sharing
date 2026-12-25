@@ -20,12 +20,12 @@ public class RequestService {
     private final Clock clock;
     private final PolicyGuard guard;
     private final DocumentVersionRepository versionRepository;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
 
     public RequestService(ActionRequestRepository requests, PolicyService policies, UserRepository users,
                           AuditService audit, Clock clock, PolicyGuard guard,
                           DocumentVersionRepository versionRepository,
-                          FileStorageService storage) {
+                          BlobStorage storage) {
         this.requests=requests; this.policies=policies; this.users=users; this.audit=audit; this.clock=clock; this.guard=guard;
         this.versionRepository=versionRepository; this.storage=storage;
     }
@@ -94,6 +94,7 @@ public class RequestService {
     @Transactional
     public void approve(Long ownerId, UUID id, String note) {
         ActionRequest request = ownerRequest(ownerId, id);
+        if (request.getStatus() == RequestStatus.APPROVED) return;
 
         if (request.getType() != RequestType.PRINT)
             throw violation(ErrorCode.ACTION_NOT_ALLOWED, "Only print requests can be approved");
@@ -116,6 +117,7 @@ public class RequestService {
     @Transactional
     public void reject(Long ownerId, UUID id, String note) {
         ActionRequest request = ownerRequest(ownerId, id);
+        if (request.getStatus() == RequestStatus.REJECTED) return;
 
         int changed = requests.decide(id, RequestStatus.REJECTED.name(), note, Instant.now(clock));
         if (changed != 1) {
@@ -126,7 +128,7 @@ public class RequestService {
     }
 
     private ActionRequest ownerRequest(Long ownerId, UUID id) {
-        ActionRequest request = requests.findById(id).orElseThrow(this::notFound);
+        ActionRequest request = requests.lockDecision(id).orElseThrow(this::notFound);
         if (!request.getDocument().getOwner().getId().equals(ownerId)) {
             User actor = users.findById(ownerId).orElse(null);
             reject(actor, request.getDocument(), "Request does not belong to owner");

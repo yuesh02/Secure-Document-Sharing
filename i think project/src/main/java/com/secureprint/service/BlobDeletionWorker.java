@@ -8,8 +8,8 @@ import org.springframework.stereotype.Service;
 @Service
 public class BlobDeletionWorker {
     private final JdbcTemplate db;
-    private final FileStorageService storage;
-    public BlobDeletionWorker(JdbcTemplate db, FileStorageService storage) {
+    private final BlobStorage storage;
+    public BlobDeletionWorker(JdbcTemplate db, BlobStorage storage) {
         this.db = db;
         this.storage = storage;
     }
@@ -22,7 +22,7 @@ public class BlobDeletionWorker {
                 db.update("DELETE FROM sp_blob_deletions WHERE path=?",path);
             } catch (RuntimeException ex) {
                 db.update("UPDATE sp_blob_deletions SET queued_at=CURRENT_TIMESTAMP(6) WHERE path=?",path);
-                LoggerFactory.getLogger(getClass()).warn("Encrypted blob deletion will be retried",ex);
+                LoggerFactory.getLogger(getClass()).warn("Encrypted blob deletion will be retried");
             }
         }
     }

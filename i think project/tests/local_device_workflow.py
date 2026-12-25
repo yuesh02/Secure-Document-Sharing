@@ -37,7 +37,29 @@ def editable_pdf():
     result.extend(f"trailer << /Size 7 /Root 1 0 R >>\nstartxref\n{start}\n%%EOF".encode())
     return bytes(result)
 
-doc=upload("sample.pdf","application/pdf",editable_pdf())
+if os.environ.get("PRINTSHARE_DISPOSABLE"):
+    import concurrent.futures
+    def check_error(response,expected):
+        assert response.status_code==expected,response.status_code
+        data=response.json()
+        assert data["status"]==expected and all(data.get(k) for k in ("timestamp","path","message","code"))
+    check_error(requests.get(base+"/documents",timeout=10),401)
+    check_error(requests.get(base+"/admin/operations",headers={"Authorization":"Bearer "+owner},timeout=10),403)
+    assert call("GET","/admin/operations",admin).json()["pendingDeletions"]>=0
+    key=str(uuid.uuid4())
+    def send(data):
+        return requests.post(base+"/documents",headers={"Authorization":"Bearer "+owner,"Idempotency-Key":key},
+                             files={"file":("sample.pdf",data,"application/pdf")},timeout=40)
+    check_error(send(b"%PDF-1.4 corrupt"),400)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
+        responses=list(pool.map(send,[editable_pdf()]*4))
+    assert all(r.status_code==201 for r in responses),[(r.status_code,r.json().get("message")) for r in responses]
+    assert len({r.json()["id"] for r in responses})==1
+    doc=responses[0].json()["id"]
+    check_error(send(editable_pdf()+b" "),409)
+    print("401 and 403 JSON, malformed PDF, four concurrent upload retries and mismatched retry checks passed.")
+else:
+    doc=upload("sample.pdf","application/pdf",editable_pdf())
 policy=post(f"/documents/{doc}/policy",owner,allowedActions=["PRINT"],maxPrintCount=2,expiryMinutes=15).json()
 token=policy["manualCode"]
 assert len(token)==16 and token!=policy["token"]
@@ -109,14 +131,24 @@ bad= requests.post(base+f"/documents/{other}/policy",headers={"Authorization":"B
                    json={"allowedActions":["PRINT","VIEW"],"maxPrintCount":1,"expiryMinutes":15},timeout=10)
 assert bad.status_code==400
 access=post(f"/documents/{other}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15).json()["token"]
-req=post("/requests",shop,type="PRINT",token=access,device=device["id"]).json()["id"]
+request_key=str(uuid.uuid4())
+def retry_request():
+    r=requests.post(base+"/requests",headers={"Authorization":"Bearer "+shop,"Idempotency-Key":request_key},
+                    json={"type":"PRINT","token":access,"device":device["id"]},timeout=20)
+    assert r.status_code==201,r.status_code
+    return r.json()["id"]
+req=retry_request()
+assert req==retry_request()
 post(f"/requests/{req}/approve",owner,note="Failure test")
+post(f"/requests/{req}/approve",owner,note="Failure test")
+assert requests.post(base+f"/requests/{req}/reject",headers={"Authorization":"Bearer "+owner},json={"note":"conflict"},timeout=10).status_code==409
 delivery=post(f"/requests/{req}/dispatch",shop,device=device["id"]).json()["id"]
 headers={"X-Device-Secret":device["secret"]}
 assert requests.post(base+"/agent/claim",headers=headers,timeout=20).status_code==200
 assert requests.post(base+f"/agent/jobs/{delivery}/result",headers=headers,json={"submitted":False},timeout=10).ok
 assert any(j["id"]==delivery for j in call("GET","/admin/device-jobs/review",admin).json())
 time.sleep(3)
+assert call("GET","/admin/operations",admin).json()["deliveriesForReview"]>=1
 assert not next(r for r in call("GET","/owners/me/print-receipts",owner).json() if r["filename"]=="recovery.pdf")["cleanupComplete"]
 post(f"/admin/device-jobs/{delivery}/resolve",admin,reissue=True,reason="Synthetic ambiguous outcome reviewed")
 receipt=next(r for r in call("GET","/owners/me/print-receipts",owner).json() if r["filename"]=="recovery.pdf")
@@ -129,6 +161,16 @@ assert second.status_code==409
 call("DELETE",f"/admin/print-devices/{device['id']}",admin)
 assert requests.post(base+"/agent/claim",headers=headers,timeout=10).status_code==401
 if os.environ.get("PRINTSHARE_DISPOSABLE"):
+    email=str(uuid.uuid4())+"@example.test"
+    pw=secrets.token_urlsafe(24)
+    erased=post("/auth/signup",name="Disposable",email=email,password=pw,role="USER").json()["id"]
+    victim=login(email,pw)
+    call("POST","/documents",victim,files={"file":("erase.pdf",editable_pdf(),"application/pdf")})
+    check_error(requests.delete(base+"/account",headers={"Authorization":"Bearer "+victim},json={"password":"incorrect"},timeout=10),401)
+    call("DELETE","/account",victim,json={"password":pw})
+    check_error(requests.get(base+"/documents",headers={"Authorization":"Bearer "+victim},timeout=10),401)
+    check_error(requests.patch(base+f"/admin/users/{erased}/status",headers={"Authorization":"Bearer "+admin},json={"status":"ACTIVE"},timeout=10),409)
+    print("Account erasure, password confirmation, token revocation and reactivation denial passed.")
     revoked=upload("revoked-case.pdf","application/pdf",editable_pdf())
     rule=post(f"/documents/{revoked}/policy",owner,allowedActions=["PRINT"],maxPrintCount=1,expiryMinutes=15).json()
     call("POST",f"/policies/{rule['id']}/revoke",owner)

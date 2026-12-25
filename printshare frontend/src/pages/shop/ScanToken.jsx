@@ -1,4 +1,4 @@
-import { useState, lazy, Suspense } from "react";
+import { useRef, useState, lazy, Suspense } from "react";
 import { Link } from "react-router-dom";
 import { ScanQrCode, Keyboard } from "lucide-react";
 import { Title, State, Notice, Reload } from "../../components/UI";
@@ -9,6 +9,7 @@ import { useData, message } from "../../api/useData";
 import api from "../../api/axios";
 const Scanner = lazy(() => import("./QrScanner"));
 export default function ScanToken() {
+  const retry = useRef(null);
   const q = useData("/shop/devices");
   const [scan, camera] = useState(false),
     [token, enter] = useState(""),
@@ -23,13 +24,20 @@ export default function ScanToken() {
     wait(true);
     fail("");
     try {
-      const r = await api.post("/requests", {
+      const payload = {
         token: token.trim(),
         device,
         copies: Number(copies),
         settings,
         type: "PRINT",
+      };
+      const fingerprint = JSON.stringify(payload);
+      if (retry.current?.fingerprint !== fingerprint)
+        retry.current = { fingerprint, key: crypto.randomUUID() };
+      const r = await api.post("/requests", payload, {
+        headers: { "Idempotency-Key": retry.current.key },
       });
+      retry.current = null;
       saved(r.data);
       enter("");
     } catch (e) {

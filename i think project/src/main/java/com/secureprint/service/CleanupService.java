@@ -17,13 +17,13 @@ public class CleanupService {
     private final DocumentVersionRepository versions;
     private final DocumentKeyRepository keys;
     private final ActionRequestRepository requests;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
     private final AuditService audit;
     private final Clock clock;
 
     public CleanupService(DocumentRepository documents, AccessPolicyRepository policies,
                           DocumentVersionRepository versions, DocumentKeyRepository keys,
-                          ActionRequestRepository requests, FileStorageService storage,
+                          ActionRequestRepository requests, BlobStorage storage,
                           AuditService audit, Clock clock) {
         this.documents=documents; this.policies=policies; this.versions=versions; this.keys=keys;
         this.requests=requests; this.storage=storage; this.audit=audit; this.clock=clock;
@@ -73,6 +73,6 @@ public class CleanupService {
     }
 
     public void logFailure(Document document, RuntimeException failure) {
-        log.error("Automatic cleanup failed for document {}; it will be retried", document.getId(), failure);
+        log.error("Automatic cleanup failed for document {}; it will be retried", document.getId());
     }
 }

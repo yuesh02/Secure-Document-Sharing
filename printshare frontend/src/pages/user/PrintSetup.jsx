@@ -73,6 +73,7 @@ export function Code({ policy }) {
 export default function PrintSetup({ initial, existing, exit }) {
   const [doc, setDoc] = useState(initial),
     [file, setFile] = useState(null),
+    [retryKey, setRetryKey] = useState(null),
     [policy, save] = useState(existing),
     [done, finish] = useState(false);
   const [exact, toggle] = useState(!!existing),
@@ -96,7 +97,7 @@ export default function PrintSetup({ initial, existing, exit }) {
       if (!doc) {
         const body = new FormData();
         body.append("file", file);
-        setDoc((await api.post("/documents", body)).data);
+        setDoc((await api.post("/documents", body, { headers: { "Idempotency-Key": retryKey } })).data);
         return;
       }
       let current = policy;
@@ -193,7 +194,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                   aria-label="Choose file"
                   required
                   accept=".pdf,.docx,.png,.jpg,.jpeg"
-                  onChange={(e) => setFile(e.target.files[0])}
+                  onChange={(e) => { setFile(e.target.files[0]); setRetryKey(crypto.randomUUID()); }}
                 />
                 <span className="btn">{file ? "Change file" : "Browse files"}</span>
               </label>

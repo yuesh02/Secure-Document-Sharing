@@ -19,11 +19,11 @@ public class ExactPrintController {
     private final JdbcTemplate db;
     private final AccessPolicyRepository policies;
     private final DocumentVersionRepository versions;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
     private final PolicyGuard guard;
     private final AuditService audit;
     public ExactPrintController(JdbcTemplate db, AccessPolicyRepository policies, DocumentVersionRepository versions,
-                                FileStorageService storage, PolicyGuard guard, AuditService audit) {
+                                BlobStorage storage, PolicyGuard guard, AuditService audit) {
         this.db=db; this.policies=policies; this.versions=versions; this.storage=storage; this.guard=guard; this.audit=audit;
     }
 
@@ -34,7 +34,9 @@ public class ExactPrintController {
                           String status,int remaining,boolean accessClosed,boolean cleanupComplete) {}
 
     @GetMapping("/owners/me/print-receipts")
-    public List<Receipt> receipts(@AuthenticationPrincipal Long owner) {
+    public List<Receipt> receipts(@AuthenticationPrincipal Long owner,
+            @RequestParam(defaultValue="0") int page,@RequestParam(defaultValue="100") int size) {
+        size=Math.max(1,Math.min(size,100));
         return db.query("""
                 SELECT BIN_TO_UUID(r.transaction_id),d.filename,BIN_TO_UUID(r.authorized_version),u.name,
                 r.authorized_printer,r.copies,CASE WHEN j.state='CLAIMED' AND j.updated_at < NOW()-INTERVAL 5 MINUTE
@@ -46,9 +48,9 @@ public class ExactPrintController {
                 FROM sp_action_requests r JOIN sp_documents d ON d.id=r.document_id
                 JOIN sp_access_policies p ON p.id=r.policy_id JOIN sp_users u ON u.id=r.requested_by
                 JOIN sp_device_jobs j ON j.request_id=r.id WHERE d.owner_id=? AND r.transaction_id IS NOT NULL
-                ORDER BY r.released_at DESC LIMIT 100
+                ORDER BY r.released_at DESC,r.id LIMIT ? OFFSET ?
                 """,(r,n)->new Receipt(r.getString(1),r.getString(2),r.getString(3),r.getString(4),r.getString(5),
-                r.getInt(6),r.getString(7),r.getInt(8),r.getBoolean(9),r.getBoolean(10)),owner);
+                r.getInt(6),r.getString(7),r.getInt(8),r.getBoolean(9),r.getBoolean(10)),owner,size,(long)size*Math.max(page,0));
     }
 
     @GetMapping("/print-directory")

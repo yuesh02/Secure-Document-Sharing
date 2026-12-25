@@ -16,6 +16,8 @@ public class AdminService {
         if (actor.getId().equals(targetId) && status == UserStatus.DISABLED) {
             throw new PolicyViolationException(ErrorCode.INVALID_STATE, "An administrator cannot disable themselves");
         }
+        users.lockUploadOwner(targetId);
+        if(users.erased(targetId)>0) throw new PolicyViolationException(ErrorCode.INVALID_STATE,"Deleted account");
         User target=users.findById(targetId).orElseThrow(()->new PolicyViolationException(ErrorCode.NOT_FOUND,"User not found"));
         target.setStatus(status); audit.record(actor,null,AuditAction.ADMIN_STATUS_CHANGE,"Status changed for user "+targetId+" to "+status);
     }

@@ -26,7 +26,7 @@ public class DocumentService {
     private final ActionRequestRepository requests;
     private final UserRepository users;
     private final CryptoService crypto;
-    private final FileStorageService storage;
+    private final BlobStorage storage;
     private final AuditService audit;
     private final Clock clock;
     @Value("${app.owner-storage-bytes:268435456}")
@@ -35,7 +35,7 @@ public class DocumentService {
 
     public DocumentService(DocumentRepository documents, DocumentKeyRepository keys, DocumentVersionRepository versions,
                            AccessPolicyRepository policies, ActionRequestRepository requests, UserRepository users,
-                           CryptoService crypto, FileStorageService storage, AuditService audit, Clock clock,
+                           CryptoService crypto, BlobStorage storage, AuditService audit, Clock clock,
                            @Value("${app.upload-max-bytes}") long maxBytes) {
         this.documents = documents; this.keys = keys; this.versions = versions; this.policies = policies;
         this.requests = requests; this.users = users; this.crypto = crypto; this.storage = storage;
@@ -45,6 +45,7 @@ public class DocumentService {
     @Transactional
     public DocumentResponse upload(Long ownerId, MultipartFile file) {
         users.lockUploadOwner(ownerId);
+        if(users.erased(ownerId)>0) throw new PolicyViolationException(ErrorCode.FORBIDDEN,"Deleted account");
         if (file != null && file.getSize() > ownerQuota - documents.uploadedBytes(ownerId))
             throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR,"Account upload storage limit reached");
         byte[] plaintext = readAndValidate(file);
@@ -79,7 +80,8 @@ public class DocumentService {
 
     @Transactional
     public void delete(Long ownerId, UUID documentId) {
-        Document document = findOwned(ownerId, documentId);
+        Document document = documents.lockActive(documentId).filter(d->ownerId.equals(d.getOwner().getId()))
+                .orElseThrow(()->new PolicyViolationException(ErrorCode.NOT_FOUND,"Document not found"));
         if (versions.unresolvedDeliveries(documentId) > 0)
             throw new com.secureprint.exception.ConflictException("Wait for printer confirmation or administrator review before deleting");
         try {
@@ -117,17 +119,35 @@ public class DocumentService {
             if (bytes.length < 5 || bytes[0] != '%' || bytes[1] != 'P' || bytes[2] != 'D' || bytes[3] != 'F' || bytes[4] != '-') {
                 throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR, "File is not a valid PDF");
             }
-            try (PDDocument ignored = Loader.loadPDF(bytes)) { return bytes; }
+            try (PDDocument pdf = Loader.loadPDF(bytes)) {
+                if(pdf.isEncrypted() || pdf.getNumberOfPages()<1 || pdf.getNumberOfPages()>500)
+                    throw new IllegalArgumentException();
+                int pages=0;
+                long remaining=64L*1024*1024;
+                byte[] block=new byte[8192];
+                for(var page:pdf.getPages()) {
+                    float width=page.getMediaBox().getWidth(), height=page.getMediaBox().getHeight();
+                    if(++pages>500 || !(width>0 && height>0 && width<=3600 && height<=3600))
+                        throw new IllegalArgumentException();
+                    try(var contents=page.getContents()) {
+                        int count;
+                        while((count=contents.read(block))!=-1)
+                            if((remaining-=count)<0) throw new IllegalArgumentException();
+                    }
+                }
+                if(pages!=pdf.getNumberOfPages()) throw new IllegalArgumentException();
+                return bytes;
+            }
         } catch (PolicyViolationException ex) {
             throw ex;
-        } catch (IOException | IllegalArgumentException ex) {
+        } catch (IOException | RuntimeException ex) {
             throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR, "Malformed or oversized document");
         }
     }
 
     private String safeFilename(String filename) {
         if (filename == null || filename.isBlank()) return "document.pdf";
-        String normalized = java.nio.file.Paths.get(filename).getFileName().toString();
+        String normalized = filename.replace('\\','/').replaceAll("^.*/","").replaceAll("\\p{Cntrl}","_");
         return normalized.length() > 255 ? normalized.substring(0, 255) : normalized;
     }
     private DocumentResponse toResponse(Document document) {
