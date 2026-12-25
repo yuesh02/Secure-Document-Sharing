@@ -19,6 +19,7 @@ export default function ScanToken() {
   const [error, fail] = useState(""),
     [busy, wait] = useState(false),
     [job, saved] = useState(null);
+  const profile = q.data?.find((d) => d.id === device)?.profile;
   async function submit(e) {
     e.preventDefault();
     wait(true);
@@ -144,19 +145,19 @@ export default function ScanToken() {
               <div className="pair">
                 <label>
                   Workstation printer
-                  <select required value={device} onChange={(e) => select(e.target.value)}>
+                  <select required value={device} onChange={(e) => { select(e.target.value); update("DEFAULT/DEFAULT/DEFAULT/ALL"); }}>
                     <option value="">Select a printer</option>
                     {q.data?.map((d) => (
-                      <option value={d.id} key={d.id}>
+                      <option disabled={!d.online} value={d.id} key={d.id}>
                         {d.printer} · {d.online ? "Online" : "Offline"} · {d.id.slice(0, 8)}
                       </option>
                     ))}
                   </select>
                 </label>
-                <Copies value={copies} onChange={count} />
+                <Copies max={profile?.maxCopies || 1} value={copies} onChange={count} />
               </div>
             </State>
-            <PrintSettings value={settings} onChange={update} />
+            <PrintSettings profile={profile} value={settings} onChange={update} />
             {error && <p role="alert">{error}</p>}
             <button className="primary" disabled={busy || scan || !token.trim() || !device}>
               {busy ? "Sending…" : "Submit print request"}

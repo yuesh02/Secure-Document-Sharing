@@ -6,10 +6,10 @@ PrintShare lets a document owner authorize a specific shop workstation to print 
 
 Use Java 17, Maven, Node.js 22, MySQL and a Windows workstation with a registered print queue. Build the backend with `mvn package` in `i think project`. Follow the [local setup guide](i%20think%20project/docs/LOCAL.md) for the database, persistent encryption keys and frontend startup. Use the same backend and agent build.
 
-1. Register user and shop accounts. As an administrator, verify the shop and enroll its printer. Pair the workstation using `Print-Agent.ps1 -Printer "<queue>" -Pair`.
+1. Register user and shop accounts. As an administrator, verify the shop and enroll its printer. Use the five-minute code and follow the [Windows agent setup](WINDOWS_RUNBOOK.md#5-demo-workstation-terminal-three). Start the agent before selecting the printer.
 2. Upload a synthetic PDF in My Documents. Set the allowed copies and expiry. For a one-time advance authorization, choose **Preauthorize job**, then choose the shop, printer and copies.
 3. Scan the QR or enter its token in the shop portal. Select the enrolled queue and copies. For manual authorization the owner reviews the request before dispatch.
-4. Dispatch the approved job and run the enrolled agent. The owner can select **Show print receipts** in My Documents to check the released version, quota, printer status and server cleanup.
+4. Dispatch the approved job to the online agent. The owner can select **Show print receipts** in My Documents to check the released version, quota, printer status and server cleanup.
 5. For an ambiguous delivery, review the job in the admin portal. Resolution records the decision. A replacement requires a new allowance from the owner.
 
 ## Reproducible checks

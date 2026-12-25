@@ -83,11 +83,18 @@ const { randomUUID, randomBytes } = require("node:crypto");
     const adminSession = await admin.evaluate(() =>
       JSON.parse(sessionStorage.getItem("securePrintSession")),
     );
-    const device = await api(
+    const enrollment = await api(
       "/admin/print-devices",
       { shopId, printer: "Microsoft Print to PDF" },
       adminSession.token,
     );
+    if (enrollment.secret || !enrollment.code) throw Error("Admin must only receive a pairing code");
+    const device = await api("/agent/pair", {code: enrollment.code, printer: "Microsoft Print to PDF"});
+    const report = (mode = "--report-only") => require("node:child_process").execFileSync("java", [
+      "-Dloader.main=com.secureprint.agent.PrintAgent", "-cp", process.env.PRINTSHARE_TEST_JAR,
+      "org.springframework.boot.loader.launch.PropertiesLauncher", "Microsoft Print to PDF", mode,
+    ], { env: {...process.env, SECURE_PRINT_DEVICE_SECRET: device.secret}, timeout: 90000 });
+    report();
     const shop = await login(email, password),
       user = await login(owner, password);
     const session = await user.evaluate(() => JSON.parse(sessionStorage.getItem("securePrintSession")));
@@ -138,10 +145,14 @@ const { randomUUID, randomBytes } = require("node:crypto");
         canvas.width = 640;
         canvas.height = 480;
         const ctx = canvas.getContext("2d");
+        // Vary camera distance to avoid a permanently aliased module grid.
+        let frame = 0;
+        ctx.imageSmoothingEnabled = false;
         const draw = () => {
           ctx.fillStyle = "white";
           ctx.fillRect(0, 0, 640, 480);
-          ctx.drawImage(img, 225, 145, 190, 190);
+          const size = [190, 204, 180, 216, 168, 200][Math.floor(frame++ / 6) % 6];
+          ctx.drawImage(img, (640 - size) / 2, (480 - size) / 2, size, size);
         };
         draw();
         const timer = setInterval(draw, 100);
@@ -209,6 +220,7 @@ const { randomUUID, randomBytes } = require("node:crypto");
         for (const route of routes)
           await visit(page, portal + "/" + prefix + "/" + route, prefix + "-" + route);
       }
+      report();
       await user.goto(portal + "/user/documents?upload=1");
       await user
         .locator("input[type=file]")
@@ -242,6 +254,25 @@ const { randomUUID, randomBytes } = require("node:crypto");
       await user.getByRole("button", { name: "Show code" }).first().waitFor();
       await shot(user, "user-active-documents");
       console.log("Exact two-copy authorization, manual code and permitted preview passed.");
+      await shop.goto(portal + "/shop/approved-jobs");
+      await shop.getByRole("button", {name:"Send to printer"}).first().click();
+      await shop.getByText(/Queued for two minutes/).waitFor();
+      const output = require("node:fs");
+      const before = output.readdirSync(process.env.SECURE_PRINT_PDF_OUTPUT);
+      const resultText = report("--once").toString();
+      if (!resultText.includes("Virtual queue output verified: 4 page(s)."))
+        throw Error("Expected two copies of the two-page fixture");
+      if (JSON.stringify(before)!==JSON.stringify(output.readdirSync(process.env.SECURE_PRINT_PDF_OUTPUT)))
+        throw Error("The interactive queue retained a temporary PDF");
+      await shop.getByText("Sent to printer",{exact:true}).first().waitFor();
+      if (await shop.getByText(/Queued for two minutes/).count()) throw Error("Stale queue notice");
+      await shot(shop,"shop-virtual-sent");
+      await user.goto(portal + "/user/dashboard");
+      const receipt = user.locator("article").filter({hasText:"Research report.pdf"});
+      await receipt.getByText("Deletion complete").waitFor();
+      await receipt.getByText("Sent to printer").waitFor();
+      await shot(user,"user-virtual-receipt");
+      console.log("Browser to Windows spool: 4 pages confirmed, virtual output removed and owner deletion receipt verified.");
       console.log("Admin resolution dialog, document list and owner audit rendered in browser.");
     }
   } finally {

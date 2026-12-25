@@ -27,7 +27,8 @@ public class ExactPrintController {
         this.db=db; this.policies=policies; this.versions=versions; this.storage=storage; this.guard=guard; this.audit=audit;
     }
 
-    public record Printer(String id,String shop,String printer) {}
+    @org.springframework.beans.factory.annotation.Autowired private DeviceJobs jobs;
+    public record Printer(String id,String shop,String printer,com.secureprint.agent.PrinterProfile profile) {}
     public record Grant(@NotNull UUID device,@Min(1) @Max(999) int copies, @jakarta.validation.constraints.Pattern(regexp=com.secureprint.agent.PrintSettings.FORMAT) String settings) {}
 
     public record Receipt(String transactionId,String filename,String version,String shop,String printer,int copies,
@@ -56,9 +57,9 @@ public class ExactPrintController {
     @GetMapping("/print-directory")
     public List<Printer> directory() {
         return db.query("""
-                SELECT d.id,u.name,d.printer FROM sp_print_devices d JOIN sp_users u ON u.id=d.shop_id
-                WHERE d.revoked=false AND u.status='ACTIVE' AND u.role='PRINT_SHOP' ORDER BY u.name,d.printer
-                """,(r,n)->new Printer(r.getString(1),r.getString(2),r.getString(3)));
+                SELECT d.id,u.name,d.printer,d.copy_limit,d.features FROM sp_print_devices d JOIN sp_users u ON u.id=d.shop_id
+                WHERE d.revoked=false AND d.pairing_hash IS NULL AND d.printer_ready AND d.last_seen>NOW()-INTERVAL 1 MINUTE AND u.status='ACTIVE' AND u.role='PRINT_SHOP' ORDER BY u.name,d.printer
+                """,(r,n)->new Printer(r.getString(1),r.getString(2),r.getString(3),com.secureprint.agent.PrinterProfile.from(true,r.getInt(4),r.getString(5))));
     }
 
     @PostMapping("/policies/{id}/exact-grant")
@@ -71,6 +72,7 @@ public class ExactPrintController {
             throw new ConflictException("Insufficient remaining copies");
         var version=versions.findByDocumentAndStatus(policy.getDocument(),VersionStatus.ACTIVE).orElseThrow();
         var digest=ActionRequest.contentDigest(storage.read(version.getEncryptedPath()));
+        jobs.requireSupport(grant.device().toString(),grant.copies(),grant.settings());
         if(directory().stream().noneMatch(d->d.id().equals(grant.device().toString())))
             throw new ConflictException("Workstation unavailable");
         db.update("""

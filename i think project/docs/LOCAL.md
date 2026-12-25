@@ -44,19 +44,11 @@ The Windows launcher uses Ubuntu in WSL. The converter requires libreoffice-writ
 
 ## Register and operate a local print workstation
 
-1. From the backend directory, run `.\Print-Agent.ps1` to list printers known to Java.
-2. In the administrator portal, open Print Shops and select Active. Choose Register printer for the appropriate shop. Enter the exact printer name and copy the one-time pairing secret.
-3. Run `.\Print-Agent.ps1 -Printer "Your printer name"` on the same Windows machine as the API. Paste the pairing secret into the hidden prompt. Leave the agent running while it processes jobs.
-4. In the shop portal, open Approved Jobs, choose the registered printer and select Send to printer. The agent has two minutes to collect the job. It checks the signed payload, printer name and release deadline before submitting one copy.
-5. Recent printer deliveries records the outcome. SPOOLED means Windows accepted the print submission. A hardware fault after this point must be checked in the Windows print queue. A claimed job without a callback needs manual reconciliation before a new release is authorized.
+Follow [the Windows runbook](../../WINDOWS_RUNBOOK.md#5-demo-workstation-terminal-three) for the one-time code, virtual test, device revocation and physical service. The launcher with no arguments lists Java queues. Only the explicit virtual test accepts a loopback HTTP API.
 
-For local verification with Microsoft Print to PDF, SECURE_PRINT_PDF_OUTPUT may point to an existing output directory. The agent saves each virtual printer result under its unique job ID. This option applies only to that virtual printer.
+Use the following from the backend folder with the frontend dependencies installed. It uses synthetic data and isolated MySQL instances. The test requires Edge and Microsoft Print to PDF. The virtual queue processes a real signed job and validates its rendered page count before acknowledging submission.
 
-## Verify editing, conversion and the registered agent
-
-Run the following from the backend directory with the local API running, Microsoft Print to PDF installed, and Python requests available.
-
-    $env:LOCAL_VERIFY_ADMIN = [Net.NetworkCredential]::new('', (Import-Clixml '.local/local-admin.xml')).Password
-    try { python tests/local_device_workflow.py } finally { Remove-Item Env:LOCAL_VERIFY_ADMIN }
-
-This test creates unique accounts and synthetic documents, checks the pending and active states of an edited PDF form, and routes a DOCX through the real conversion service and Windows spooler. It checks that browser release is refused while delivery is reserved for the device and verifies the resulting PDF in .local/agent-output. The frontend acceptance test also decodes the actual policy QR using synthetic camera frames in Edge.
+~~~powershell
+mvn -B package
+python tests/local_copy_quota.py --workflow
+~~~

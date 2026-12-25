@@ -36,7 +36,7 @@ export function Copies({ value, onChange, max = 999 }) {
     </div>
   );
 }
-export default function PrintSettings({ value, onChange }) {
+export default function PrintSettings({ value, onChange, profile }) {
   const fields = value.split("/");
   function update(i, v) {
     onChange(fields.map((item, index) => (index === i ? v : item)).join("/"));
@@ -59,7 +59,7 @@ export default function PrintSettings({ value, onChange }) {
         <label key={label}>
           {label}
           <select value={fields[i]} onChange={(e) => update(i, e.target.value)}>
-            {["DEFAULT", ...items].map((x) => (
+            {["DEFAULT", ...items.filter((item) => profile?.features.includes(item))].map((x) => (
               <option key={x} value={x}>
                 {labels[x] || x}
               </option>
@@ -73,10 +73,11 @@ export default function PrintSettings({ value, onChange }) {
           required
           pattern="ALL|[1-9][0-9]{0,4}(-[1-9][0-9]{0,4})?"
           title="ALL, a page number or a range such as 1-3"
+          disabled={!profile?.features.includes("RANGE")}
           value={fields[3]}
           onChange={(e) => update(3, e.target.value.toUpperCase())}
         />
-        <small>ALL, a page or a range like 1-3</small>
+        <small>{profile?.features.includes("RANGE") ? "ALL, a page or a range like 1-3" : "All pages"}</small>
       </label>
     </fieldset>
   );

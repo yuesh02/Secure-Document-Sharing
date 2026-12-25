@@ -91,23 +91,22 @@ The window lists each role, email and password. Open separate browser profiles o
 
 ## 5. Demo workstation (terminal three)
 
-If Microsoft Print to PDF is online in the shop portal, reuse it. Otherwise run the paired agent:
+Use synthetic PDFs only. Start the API with the local launcher. In Admin → Print shops → Active, choose Register printer and enter **Microsoft Print to PDF**. Save the device ID for revocation. Enter the five-minute code at the hidden prompt in a new terminal. Do not put the code into command history.
 
-```powershell
+~~~powershell
 Set-Location 'C:\Users\yujesh\Desktop\secure print projj\i think project'
-$env:SECURE_PRINT_API_URL = 'http://localhost:8080'
-$env:SECURE_PRINT_DEVICE_SECRET = [Net.NetworkCredential]::new('', (Import-Clixml '.\.local\demo-printer-secret.xml')).Password
-$env:SECURE_PRINT_PDF_OUTPUT = [IO.Directory]::CreateDirectory((Join-Path $PWD '.local\demo-printer-output')).FullName
-java '-Dloader.main=com.secureprint.agent.PrintAgent' -cp 'target/secure-print-0.0.1-SNAPSHOT.jar' org.springframework.boot.loader.launch.PropertiesLauncher 'Microsoft Print to PDF'
-```
+.\Print-Agent.ps1 -VirtualTest -ApiUrl http://127.0.0.1:8080 -Pair
+~~~
 
-Build the API and agent together using mvn package before first use. On another workstation, enroll its printer from the Admin portal and use Install-Agent.ps1 with -Printer and -ApiUrl to pair it.
+On subsequent starts omit -Pair. The launcher saves a Windows user-protected credential under .local. A missing, expired or already-used code requires a new registration. Revoke the previous device before replacing it. The long-lived credential never appears in the administrator portal. Refresh the shop page after the agent reports its queue. Keep the terminal running and stop it with Ctrl+C after jobs finish.
+
+The virtual path prints through Windows, verifies the actual output page count and removes the temporary PDF. The disposable automated test retains one synthetic fixture until its temporary directory is cleaned up. A physical queue reports Windows submission only. Queue acceptance cannot prove paper delivery.
 
 ## 6. Demonstrate one complete print
 
-Use separate browser profiles for the owner, shop and administrator. Use only a synthetic document with the virtual printer. Its output is a separate PDF outside server cleanup.
+Use separate browser profiles for the owner, shop and administrator. Use only a synthetic document with the virtual printer. The virtual driver temporarily writes a PDF on this PC.
 
-1. As administrator, open **Print shops** to approve the shop. Under **Active**, select **Register printer** if needed. Pair the workstation using the displayed secret. Start the agent as described above.
+1. As administrator, open **Print shops** to approve the shop. Under **Active**, select **Register printer** if needed. Pair the workstation using the displayed code. Start the agent as described above.
 2. As the owner, open **New print**, choose a PDF and select **Upload & Continue**. Set the copy limit and expiry in minutes. For the deletion demo, use one copy.
 3. Leave manual review selected, or choose **Choose a shop and approve in advance**. In advance mode select the shop, printer and print options. First-page preview is optional. Select **Create print code** and share the QR or manual code privately.
 4. As the shop, open **Scan or enter code**. Scan the QR or enter the manual code. Select the enrolled printer, copy count and settings. A preview requires both owner permission and authorization for that shop. Submit the request.
@@ -115,9 +114,23 @@ Use separate browser profiles for the owner, shop and administrator. Use only a 
 6. As the shop, open **Print jobs** and choose **Send to printer**. Check the recent delivery status. Queue acceptance does not confirm paper output.
 7. As the owner, check **Print receipts** on Overview or My documents. Verify remaining copies and deletion status. If the outcome is unknown, have the administrator check the actual queue before using **Resolve printer delivery**. A reissue requires new owner authorization.
 
-```powershell
-explorer.exe 'C:\Users\yujesh\Desktop\secure print projj\i think project\.local\demo-printer-output'
-```
+### Managed physical queue
+
+Run the service installer only on a managed Windows workstation with an approved machine-wide queue, a trusted JDK 17 or later, .NET Framework 4.8 and a trusted HTTPS origin. Do not allow file, fax or virtual queues in SECUREPRINT_APPROVED_PRINTERS. The server blocks common virtual names outside local mode. Driver names alone do not establish hardware trust.
+
+From the backend folder in PowerShell run the following with the actual server origin and queue. The first check compiles the service and discovers the queue under the current user. Installation requires an administrator terminal. Register the exact name in Admin before installation and enter its one-use code. Keep only one service for this workstation.
+
+~~~powershell
+$origin = Read-Host 'HTTPS API origin'
+$queue = Read-Host 'Exact printer name'
+.\Install-Agent.ps1 -ApiUrl $origin -Printer $queue -ValidateOnly
+.\Install-Agent.ps1 -ApiUrl $origin -Printer $queue
+Get-Service PrintShareAgent
+~~~
+
+The service starts automatically after the Spooler, runs as LocalService and stores a machine-protected credential under Program Files with restricted ACLs. The device needs permission to access the machine queue. A user's mapped network printer might be invisible to the service. Confirm that the queue appears online before authorizing a job. Disable any previous PrintShare Agent sign-in shortcut before switching. Confirm service startup before login after a reboot. Use a synthetic job to check actual page range, colour, duplex and copy count against paper. These hardware checks are pending.
+
+On loss of power, a pending journal entry reports an uncertain outcome on restart. A submitted marker retries the acknowledgement. Never blindly resend an uncertain job. For retirement or a failed install, revoke the device ID, stop the service and review pending jobs before removing the service with sc.exe delete PrintShareAgent. Preserve unresolved journal entries. Remove the retired protected directory only after review. Reinstallation requires a fresh pairing code.
 
 ## 7. Run verification
 

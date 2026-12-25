@@ -21,6 +21,7 @@ public class RequestService {
     private final PolicyGuard guard;
     private final DocumentVersionRepository versionRepository;
     private final BlobStorage storage;
+    @org.springframework.beans.factory.annotation.Autowired private DeviceJobs jobs;
 
     public RequestService(ActionRequestRepository requests, PolicyService policies, UserRepository users,
                           AuditService audit, Clock clock, PolicyGuard guard,
@@ -50,6 +51,7 @@ public class RequestService {
         ActionRequest request = new ActionRequest(UUID.randomUUID(), policy.getDocument(), policy, RequestType.PRINT, shop, Instant.now(clock), input.copies() == null ? 1 : input.copies());
         String printer=requests.registeredPrinter(input.device().toString(), shopId)
                 .orElseThrow(() -> violation(ErrorCode.INVALID_STATE, "Choose a registered workstation"));
+        jobs.requireSupport(input.device().toString(),request.getCopies(),input.settings());
         DocumentVersion version=versionRepository.findByDocumentAndStatus(policy.getDocument(), VersionStatus.ACTIVE)
                 .orElseThrow(this::notFound);
         byte[] digest = ActionRequest.contentDigest(storage.read(version.getEncryptedPath()));

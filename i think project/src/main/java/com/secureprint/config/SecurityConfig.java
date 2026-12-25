@@ -33,7 +33,7 @@ public class SecurityConfig {
                 a.requestMatchers("/admin/**").hasRole("ADMIN");
                 a.requestMatchers("/shop/**").hasRole("PRINT_SHOP");
                 a.requestMatchers("/owners/**","/documents/**","/print-directory").hasRole("USER");
-                a.requestMatchers("/ready","/auth/login","/auth/signup","/auth/refresh","/auth/logout","/auth/account/verify","/auth/account/verify/request","/auth/account/reset","/auth/account/reset/request","/agent/claim","/agent/jobs/*/result","/error").permitAll();
+                a.requestMatchers("/ready","/auth/login","/auth/signup","/auth/refresh","/auth/logout","/auth/account/verify","/auth/account/verify/request","/auth/account/reset","/auth/account/reset/request","/agent/pair","/agent/status","/agent/claim","/agent/jobs/*/result","/error").permitAll();
                 if (swaggerEnabled) a.requestMatchers("/swagger-ui/**","/v3/api-docs/**").permitAll();
                 a.anyRequest().authenticated();
             })

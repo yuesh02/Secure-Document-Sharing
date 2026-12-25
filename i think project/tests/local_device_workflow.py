@@ -86,7 +86,31 @@ assert preview().status_code==403
 post(f"/policies/{policy['id']}/preview-setting",owner,enabled=True)
 assert preview().status_code==403
 printer="Microsoft Print to PDF"
-device=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
+cancelled=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
+call("DELETE",f"/admin/print-devices/{cancelled['id']}",admin)
+assert requests.post(base+"/agent/pair",json={"code":cancelled["code"],"printer":printer},timeout=10).status_code==401
+enroll=post("/admin/print-devices",admin,shopId=shopid,printer=printer).json()
+assert "secret" not in enroll and len(enroll["code"])==16
+assert requests.post(base+"/agent/pair",json={"code":enroll["code"],"printer":"Wrong queue"},timeout=10).status_code==401
+def redeem(_):
+    return requests.post(base+"/agent/pair",json={"code":enroll["code"],"printer":printer},timeout=15)
+import concurrent.futures
+with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+    replies=list(pool.map(redeem,range(2)))
+assert sorted(r.status_code for r in replies)==[200,401],[r.status_code for r in replies]
+device=next(r.json() for r in replies if r.ok)
+assert device["id"]==enroll["id"] and redeem(0).status_code==401
+agent=["java","-Dloader.main=com.secureprint.agent.PrintAgent","-cp",os.environ["PRINTSHARE_TEST_JAR"],"org.springframework.boot.loader.launch.PropertiesLauncher",printer]
+agent_env={**os.environ,"SECURE_PRINT_DEVICE_SECRET":device["secret"]}
+blocked=subprocess.run(agent+["--report-only"],env={**agent_env,"PRINTSHARE_DISPOSABLE":"0"},capture_output=True,timeout=30)
+assert blocked.returncode!=0 and b"HTTPS" in blocked.stderr
+subprocess.run(agent+["--report-only"],env=agent_env,check=True,timeout=30)
+status=next(d for d in call("GET","/shop/devices",shop).json() if d["id"]==device["id"])
+assert status["online"] and status["profile"]["maxCopies"]>=2
+unsupported=requests.post(base+f"/policies/{policy['id']}/exact-grant",headers={"Authorization":"Bearer "+owner},
+    json={"device":device["id"],"copies":2,"settings":"DEFAULT/DUPLEX/DEFAULT/ALL"},timeout=10)
+assert unsupported.status_code==409,unsupported.status_code
+print("Pairing race: one success, one denial. Wrong printer, replay and unsupported duplex rejected.")
 post(f"/policies/{policy['id']}/exact-grant",owner,device=device["id"],copies=2,settings="COLOR/DEFAULT/DEFAULT/1")
 _,wrong_shop=account("PRINT_SHOP")
 assert preview(wrong_shop).status_code==403
@@ -100,11 +124,19 @@ assert request["status"]=="APPROVED" and request["copies"]==2
 rid=request["id"]
 job=post(f"/requests/{rid}/dispatch",shop,device=device["id"]).json()["id"]
 assert post(f"/requests/{rid}/dispatch",shop,device=device["id"]).json()["id"]==job
+device_headers={"X-Device-Secret":device["secret"]}
+offline=requests.post(base+"/agent/status",headers=device_headers,json={"printer":printer,"profile":{"ready":False,"maxCopies":1,"features":[]}},timeout=10)
+assert offline.status_code==204
+assert requests.post(base+"/agent/claim",headers=device_headers,timeout=10).status_code==409
+assert next(d for d in call("GET","/shop/devices",shop).json() if d["id"]==device["id"])["online"] is False
+print("Offline workstation blocked before release. Agent will report recovery and claim the same job.")
 assert requests.get(base+f"/requests/{rid}/document",headers={"Authorization":"Bearer "+shop}).status_code==403
 out=pathlib.Path(os.environ.get("SECURE_PRINT_PDF_OUTPUT",".local/agent-output")).resolve()
 out.mkdir(exist_ok=True)
 env={**os.environ,"SECURE_PRINT_DEVICE_SECRET":device["secret"],"SECURE_PRINT_PDF_OUTPUT":str(out)}
-subprocess.run(["java","-Dloader.main=com.secureprint.agent.PrintAgent","-cp",os.environ.get("PRINTSHARE_TEST_JAR","target/secure-print-0.0.1-SNAPSHOT.jar"),"org.springframework.boot.loader.launch.PropertiesLauncher",printer,"--once"],env=env,check=True,timeout=120)
+spool=subprocess.run(agent+["--once","--retain-fixture"],env=env,check=True,timeout=120,stdout=subprocess.PIPE,text=True)
+assert "Virtual queue output verified: 2 page(s)." in spool.stdout,spool.stdout
+print(spool.stdout.strip())
 jobs=call("GET","/shop/device-jobs",shop).json()
 assert any(j["id"]==job and j["state"]=="SPOOLED" for j in jobs),jobs
 assert requests.post(base+f"/agent/jobs/{job}/result",headers={"X-Device-Secret":device["secret"]},json={"submitted":True},timeout=10).ok
@@ -116,6 +148,7 @@ for i in range(20):
     if file.exists() and file.stat().st_size>100:break
     time.sleep(0.5)
 assert file.read_bytes().startswith(b"%PDF")
+print("Virtual queue submitted two copies with range 1 and colour selected.")
 print("PDF upload, job dispatch, one-time device delivery, spool callback and output PDF passed.",file.stat().st_size)
 for attempt in range(30):
     receipts=call("GET","/owners/me/print-receipts",owner).json()

@@ -89,6 +89,7 @@ export default function PrintSetup({ initial, existing, exit }) {
   const shops = [...new Set(q.data?.map((p) => p.shop))];
   const devices = q.data?.filter((p) => p.shop === shop) || [];
   const step = done ? 2 : doc ? 1 : 0;
+  const profile = devices.find((d) => d.id === device)?.profile;
   async function submit(e) {
     e.preventDefault();
     wait(true);
@@ -249,7 +250,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                           aria-label="Printer"
                           required
                           value={device}
-                          onChange={(e) => select(e.target.value)}
+                          onChange={(e) => { select(e.target.value); update("DEFAULT/DEFAULT/DEFAULT/ALL"); }}
                         >
                           <option value="">Select a printer</option>
                           {devices.map((d) => (
@@ -272,7 +273,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                   <Copies
                     value={copies}
                     onChange={count}
-                    max={policy ? policy.maxPrintCount - policy.currentPrintCount : 100}
+                    max={Math.min(profile?.maxCopies || 100, policy ? policy.maxPrintCount - policy.currentPrintCount : 100)}
                   />
                   {policy ? (
                     <p className="muted">
@@ -300,7 +301,7 @@ export default function PrintSetup({ initial, existing, exit }) {
                       <SlidersHorizontal className="inline mr-2" size={16} />
                       Print options
                     </summary>
-                    <PrintSettings value={settings} onChange={update} />
+                    <PrintSettings profile={profile} value={settings} onChange={update} />
                   </details>
                 )}
                 {!policy && (

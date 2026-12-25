@@ -28,11 +28,12 @@ with http.server.HTTPServer(("127.0.0.1",0),Handler) as server, tempfile.Tempora
         job=str(uuid.uuid4())
         (scope/(job+".pending")).write_bytes(b"1")
         if submitted: (scope/(job+".submitted")).write_bytes(b"1")
-        env=dict(os.environ,SECURE_PRINT_API_URL=url,SECURE_PRINT_DEVICE_SECRET=secret,SECURE_PRINT_JOURNAL=directory)
+        env=dict(os.environ,PRINTSHARE_DISPOSABLE="1",SECURE_PRINT_PDF_OUTPUT=directory,SECURE_PRINT_API_URL=url,SECURE_PRINT_DEVICE_SECRET=secret,SECURE_PRINT_JOURNAL=directory)
         subprocess.run(["java","-Dloader.main=com.secureprint.agent.PrintAgent","-cp",env["PRINTSHARE_TEST_JAR"],
                         "org.springframework.boot.loader.launch.PropertiesLauncher","Microsoft Print to PDF"],env=env,
                        capture_output=True,timeout=30)
-        assert seen==[(f"/agent/jobs/{job}/result",{"submitted":submitted}),("/agent/claim",None)],seen
+        assert seen[1][0]=="/agent/status" and seen[1][1]["profile"]["ready"]
+        assert seen[0:1]+seen[2:]==[(f"/agent/jobs/{job}/result",{"submitted":submitted}),("/agent/claim",None)],seen
         assert not list(scope.glob("*.pending")) and not list(scope.glob("*.submitted"))
         seen.clear()
     server.shutdown()

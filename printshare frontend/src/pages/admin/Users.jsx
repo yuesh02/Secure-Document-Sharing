@@ -162,11 +162,11 @@ export default function Users({ shops = false }) {
         <Modal title={action.title} busy={busy} close={() => set(null)}>
           {action.pair ? (
             <div className="stack">
-              <p>Save this secret in the Windows agent now. It won’t be shown again.</p>
+              <p>Enter this one-time code in the Windows installer within five minutes.</p>
               <small>Device ID</small>
               <code>{action.pair.id}</code>
-              <small>Pairing secret</small>
-              <code className="note">{action.pair.secret}</code>
+              <small>Pairing code</small>
+              <code className="note">{action.pair.code}</code>
               <button className="primary" onClick={() => set(null)}>
                 Done
               </button>

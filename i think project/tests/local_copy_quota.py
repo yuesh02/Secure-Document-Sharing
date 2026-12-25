@@ -71,6 +71,8 @@ with tempfile.TemporaryDirectory() as tmp:
                        SECURE_PRINT_API_URL=f"http://127.0.0.1:{api_port}", SECURE_PRINT_PDF_OUTPUT=tmp+"/output")
             env["SECUREPRINT_ADMIN_TOTP_HEX"] = ""
             env["SPRING_PROFILES_ACTIVE"] = "local"
+            env.setdefault("PRINTSHARE_TEST_JAR",str(root/"target/secure-print-0.0.1-SNAPSHOT.jar"))
+            env["SECURE_PRINT_JOURNAL"] = tmp+"/journal"
             env["APP_OPERATIONS_INTERVAL_MS"]="2000"
             with tempfile.TemporaryFile() as log:
                 # Terminate the JVM itself, even when PATH points at Oracle's Windows launcher.
@@ -96,6 +98,36 @@ with tempfile.TemporaryDirectory() as tmp:
                             if requests.get(env["SECURE_PRINT_API_URL"]+"/ready",timeout=2).ok:break
                         except requests.ConnectionError: pass
                         time.sleep(1)
+                    origin=env["SECURE_PRINT_API_URL"]
+                    admin=requests.post(origin+"/auth/login",json={"email":env["ADMIN_EMAIL"],"password":password},timeout=15).json()["token"]
+                    admin_headers={"Authorization":"Bearer "+admin}
+                    probe=requests.post(origin+"/auth/signup",json={"name":"Pairing test","role":"PRINT_SHOP",
+                        "email":"queue@example.test","password":secrets.token_urlsafe(24)},timeout=15).json()["id"]
+                    requests.patch(origin+f"/admin/users/{probe}/status",headers=admin_headers,json={"status":"ACTIVE"},timeout=15).raise_for_status()
+                    def enroll():
+                        return requests.post(origin+"/admin/print-devices",headers=admin_headers,
+                            json={"shopId":probe,"printer":"Microsoft Print to PDF"},timeout=15).json()
+                    expired=enroll()
+                    sql("USE workflow; UPDATE sp_print_devices SET pairing_deadline=NOW()-INTERVAL 1 SECOND WHERE pairing_hash IS NOT NULL")
+                    refused=requests.post(origin+"/agent/pair",json={"printer":"Microsoft Print to PDF","code":expired["code"]},timeout=15)
+                    assert refused.status_code==401
+                    print("Expired pairing refused.")
+                    if os.name=="nt":
+                        pair=enroll()
+                        runner=pathlib.Path(tmp)/"runner"
+                        runner.mkdir()
+                        for script in ("Print-Agent.ps1","Pair-Agent.ps1"):
+                            shutil.copyfile(root/script,runner/script)
+                        # Windows PowerShell must discover its own security module, not PowerShell 7's.
+                        launcher_env={k:v for k,v in env.items() if k.upper()!="PSMODULEPATH"}
+                        cli=["powershell.exe","-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-Command"]
+                        command="& ./Print-Agent.ps1 -VirtualTest -ReportOnly -Jar $env:PRINTSHARE_TEST_JAR -ApiUrl $env:SECURE_PRINT_API_URL"
+                        subprocess.run(cli+[command+" -Pair -PairingCode (ConvertTo-SecureString -AsPlainText -Force $env:PAIR_TEST_CODE)"],
+                                       env={**launcher_env,"PAIR_TEST_CODE":pair["code"]},cwd=runner,timeout=40,check=True)
+                        subprocess.run(cli+[command],env=launcher_env,cwd=runner,timeout=40,check=True)
+                        assert sql(f"USE workflow; SELECT printer_ready FROM sp_print_devices WHERE shop_id={int(probe)} AND pairing_deadline IS NULL AND revoked=0")=="1"
+                        requests.delete(origin+"/admin/print-devices/"+pair["id"],headers=admin_headers,timeout=15).raise_for_status()
+                        print("Virtual launcher pairing, Windows protected credential reload and reporting passed.")
                     store=pathlib.Path(env["STORAGE_DIRECTORY"])
                     for name in ["aborted.bin","aborted.bin.tmp"]:
                         (store/name).write_bytes(b"orphan")

@@ -21,15 +21,22 @@ public final class PrintAgent {
             return;
         }
         String allowed=args[0];
-        PrintService printer=Arrays.stream(PrintServiceLookup.lookupPrintServices(null,null))
-                .filter(p->p.getName().equals(allowed)).findFirst().orElseThrow(()->new IllegalArgumentException("Unknown local printer"));
-        String secret=Objects.requireNonNull(System.getenv("SECURE_PRINT_DEVICE_SECRET"),"Device secret required");
+        URI base=URI.create(Objects.requireNonNull(System.getenv("SECURE_PRINT_API_URL"),"API origin required"));
+        boolean local="1".equals(System.getenv("PRINTSHARE_DISPOSABLE")) && "127.0.0.1".equals(base.getHost());
+        if(base.getHost()==null || base.getUserInfo()!=null || base.getQuery()!=null || base.getFragment()!=null
+                || !(base.getPath().isEmpty() || base.getPath().equals("/"))
+                || !("https".equalsIgnoreCase(base.getScheme()) || (local && "http".equals(base.getScheme()))))
+            throw new IllegalArgumentException("An HTTPS API origin is required");
+        boolean virtual=local && allowed.equals("Microsoft Print to PDF") && System.getenv("SECURE_PRINT_PDF_OUTPUT")!=null;
+        if(!virtual && allowed.toLowerCase(Locale.ROOT).matches(".*(print to pdf|xps document|onenote|fax).*"))
+            throw new IllegalArgumentException("File printers are restricted to isolated tests");
+        String secret=Arrays.asList(args).contains("--stdin")
+                ? new java.io.BufferedReader(new java.io.InputStreamReader(System.in, StandardCharsets.US_ASCII)).readLine()
+                : System.getenv("SECURE_PRINT_DEVICE_SECRET");
+        if(secret==null || secret.isBlank()) throw new IllegalArgumentException("Device secret required");
         var client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
-        URI base=URI.create(System.getenv().getOrDefault("SECURE_PRINT_API_URL","http://127.0.0.1:8080"));
-        boolean local=List.of("127.0.0.1","localhost","[::1]").contains(base.getHost());
-        if (!"https".equalsIgnoreCase(base.getScheme()) && !(local && "http".equalsIgnoreCase(base.getScheme())))
-            throw new IllegalArgumentException("Remote agents require an HTTPS API URL");
-        boolean once=args.length>1 && args[1].equals("--once");
+        boolean once=Arrays.asList(args).contains("--once");
+        boolean clean=virtual && !(once && Arrays.asList(args).contains("--retain-fixture"));
         String deviceScope=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
                 .digest((base+"|"+secret).getBytes(StandardCharsets.UTF_8)));
         Path journal=Path.of(System.getenv().getOrDefault("SECURE_PRINT_JOURNAL",
@@ -41,19 +48,31 @@ public final class PrintAgent {
             try(var entries=Files.newDirectoryStream(journal,"*.pending")) {
                 for(Path entry:entries) {
                     UUID job=UUID.fromString(entry.getFileName().toString().replace(".pending",""));
+                    if(clean) deleteOutput(job);
                     acknowledge(client,base,secret,job,Files.exists(journal.resolve(job+".submitted")));
                     clearJournal(journal,job);
                 }
             }
-            run(client,base,secret,allowed,printer,once,journal);
+            run(client,base,secret,allowed,virtual,once,clean,journal,Arrays.asList(args).contains("--report-only"));
         }
     }
 
-    private static void run(HttpClient client,URI base,String secret,String allowed,PrintService printer,
-                            boolean once,Path journal) throws Exception {
+    private static void run(HttpClient client,URI base,String secret,String allowed,boolean virtual,
+                            boolean once,boolean clean,Path journal,boolean reportOnly) throws Exception {
+        var json=new com.fasterxml.jackson.databind.ObjectMapper();
         while(!Thread.currentThread().isInterrupted()) {
+            PrintService printer=Arrays.stream(PrintServiceLookup.lookupPrintServices(null,null))
+                    .filter(p->p.getName().equals(allowed)).findFirst().orElse(null);
+            PrinterProfile profile=PrinterProfile.inspect(printer);
+            if(virtual && profile.ready()) profile=new PrinterProfile(true,999,profile.features());
             HttpResponse<byte[]> response;
             try {
+                var status=request(base.resolve("/agent/status"),secret).header("Content-Type","application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(Map.of("printer",allowed,"profile",profile)))).build();
+                int result=client.send(status,HttpResponse.BodyHandlers.discarding()).statusCode();
+                if(result==401 || result==403) throw new IllegalStateException("Device authorization failed");
+                if(result!=204 || !profile.ready()){Thread.sleep(5000);continue;}
+                if(reportOnly) return;
                 response=client.send(request(base.resolve("/agent/claim"),secret).POST(HttpRequest.BodyPublishers.noBody()).build(),HttpResponse.BodyHandlers.ofByteArray());
             } catch(java.io.IOException ex) { Thread.sleep(5000); continue; }
             if(response.statusCode()==204){Thread.sleep(2000);continue;}
@@ -77,23 +96,56 @@ public final class PrintAgent {
                     var spool=PrinterJob.getPrinterJob();
                     spool.setPrintService(printer);
                     spool.setJobName("SecurePrint "+job);
-                    spool.setCopies(copies);
+                    if(!profile.accepts(copies,options)) throw new IllegalArgumentException("Unsupported job");
+                    spool.setCopies(virtual?1:copies);
                     spool.setPageable(new PDFPageable(pdf));
                     var settings=PrintSettings.attributes(options,pdf.getNumberOfPages(),printer);
                     String directory=System.getenv("SECURE_PRINT_PDF_OUTPUT");
-                    if(directory!=null && allowed.equals("Microsoft Print to PDF")) {
+                    if(virtual) {
+                        settings.remove(javax.print.attribute.standard.PageRanges.class);
+                        var pages=new VirtualPages(new PDFPageable(pdf),options.split("/")[3],copies);
+                        spool.setPageable(pages);
                         var output=java.nio.file.Path.of(directory).toAbsolutePath().resolve(job+".pdf");
                         settings.add(new javax.print.attribute.standard.Destination(output.toUri()));
                         spool.print(settings);
-                    } else { spool.print(settings); }
+                        verifyOutput(output,pages.getNumberOfPages());
+                    } else {
+                        if(copies>1) settings.add(new javax.print.attribute.standard.Copies(copies));
+                        if(printer.getUnsupportedAttributes(DocFlavor.SERVICE_FORMATTED.PAGEABLE,settings)!=null)
+                            throw new IllegalArgumentException("Unsupported settings combination");
+                        spool.print(settings);
+                    }
                     submitted=true;
                 }
             } catch(Exception ex){System.err.println("Job "+job+" failed: "+ex.getClass().getSimpleName());}
             finally{Arrays.fill(response.body(),(byte)0);}
             if(submitted) mark(journal.resolve(job+".submitted"));
+            if(clean) deleteOutput(job);
             acknowledge(client,base,secret,job,submitted);
             clearJournal(journal,job);
             if(once)return;
+        }
+    }
+    private static void verifyOutput(Path output,int pages) throws Exception {
+        for(int attempt=0;attempt<60;attempt++) {
+            try(var printed=Loader.loadPDF(output.toFile())) {
+                if(printed.getNumberOfPages()==pages) {
+                    System.out.println("Virtual queue output verified: "+pages+" page(s).");
+                    return;
+                }
+            } catch(java.io.IOException writing) { /* Windows is still finishing the file. */ }
+            Thread.sleep(250);
+        }
+        throw new java.io.IOException("Could not verify virtual spool output");
+    }
+    private static void deleteOutput(UUID job) throws Exception {
+        Path output=Path.of(System.getenv("SECURE_PRINT_PDF_OUTPUT")).resolve(job+".pdf");
+        for(int attempt=0;;attempt++) {
+            try { Files.deleteIfExists(output); return; }
+            catch(java.io.IOException busy) {
+                if(attempt>=60) throw busy;
+                Thread.sleep(250);
+            }
         }
     }
     private static void mark(Path path) throws Exception {
@@ -113,7 +165,7 @@ public final class PrintAgent {
                 try {
                     int status=client.send(result,HttpResponse.BodyHandlers.discarding()).statusCode();
                     if(status/100==2 || status==409)return;
-                    if(status/100==4)throw new IllegalStateException("Job result refused: "+status);
+                    if(status/100==4 && status!=408 && status!=429)throw new IllegalStateException("Job result refused: "+status);
                 } catch(java.io.IOException ex){System.err.println("Retrying job acknowledgement");}
                 Thread.sleep(3000);
             }

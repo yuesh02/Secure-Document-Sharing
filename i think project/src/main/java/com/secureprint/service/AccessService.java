@@ -71,6 +71,14 @@ public class AccessService {
             SecretKey key = crypto.unwrapKey(documentKey.getWrappedKey(), documentKey.getKeyVersion());
             plaintext = crypto.decrypt(encrypted, key);
             byte[] released = watermark.apply(plaintext, transactionId, request.getRequestedBy().getName(), now);
+            String range=request.getSettings().split("/")[3];
+            if(!range.equals("ALL")) {
+                try(var pdf=org.apache.pdfbox.Loader.loadPDF(released)) {
+                    String[] bounds=range.split("-");
+                    if(Integer.parseInt(bounds[bounds.length-1])>pdf.getNumberOfPages())
+                        throw violation(ErrorCode.VALIDATION_ERROR,"Page range exceeds document length");
+                } catch(java.io.IOException e) { throw violation(ErrorCode.VALIDATION_ERROR,"Cannot read printable PDF"); }
+            }
             audit.record(request.getRequestedBy(), request.getDocument(), AuditAction.PRINT_RELEASED, "Print released");
             return new ReleasedDocument(transactionId, released, request.getCopies(),request.getSettings());
         } finally {

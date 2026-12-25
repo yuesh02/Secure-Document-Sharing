@@ -37,6 +37,17 @@ public class DeviceController {
     }
     @PostMapping("/requests/{id}/dispatch") @PreAuthorize("hasRole('PRINT_SHOP')")
     public DeviceJobs.Job dispatch(@AuthenticationPrincipal Long shop,@PathVariable UUID id,@Valid @RequestBody Dispatch r){return jobs.queue(shop,id,r.device());}
+    public record Pairing(@NotBlank @Pattern(regexp="[a-fA-F0-9]{16}") String code,@NotBlank @Size(max=255) String printer) {}
+    public record Status(@NotBlank @Size(max=255) String printer,@NotNull com.secureprint.agent.PrinterProfile profile) {}
+    @PostMapping("/agent/pair")
+    public ResponseEntity<DeviceJobs.Credential> pair(@Valid @RequestBody Pairing input){
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(jobs.pair(input.code(),input.printer()));
+    }
+    @PostMapping("/agent/status")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void status(@RequestHeader("X-Device-Secret") String secret,@Valid @RequestBody Status input){
+        jobs.status(secret,input.printer(),input.profile());
+    }
     @PostMapping("/agent/claim")
     public ResponseEntity<byte[]> claim(@RequestHeader("X-Device-Secret") String secret){
         var p=jobs.claim(secret);

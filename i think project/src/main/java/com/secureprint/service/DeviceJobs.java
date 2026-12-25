@@ -1,6 +1,7 @@
 package com.secureprint.service;
 
 import com.secureprint.dto.ReleasedDocument;
+import com.secureprint.agent.PrinterProfile;
 import com.secureprint.exception.*;
 import com.secureprint.repository.UserRepository;
 import com.secureprint.entity.*;
@@ -13,8 +14,10 @@ import java.util.*;
 
 @Service
 public class DeviceJobs {
-    public record Device(String id,String printer,boolean online) {}
-    public record Enrollment(String id,String secret) {}
+    public record Device(String id,String printer,boolean online,PrinterProfile profile) {}
+    public record Enrollment(String id,String code) {}
+    public record Credential(String id,String secret) {}
+    @org.springframework.beans.factory.annotation.Autowired private org.springframework.core.env.Environment environment;
     public enum JobState { QUEUED, CLAIMED, SPOOLED, OUTCOME_UNKNOWN, FAILED, EXPIRED, REISSUE_REQUESTED, RESOLVED }
     public record Job(String id,JobState state) {
         Job(String id,String state) { this(id,JobState.valueOf(state)); }
@@ -34,6 +37,7 @@ public class DeviceJobs {
     @org.springframework.beans.factory.annotation.Value("${SECUREPRINT_APPROVED_PRINTERS:}")
     private String approvedPrinters;
     private boolean approvedPrinter(String printer) {
+        if(!environment.matchesProfiles("local") && printer.toLowerCase(Locale.ROOT).matches(".*(print to pdf|xps document|onenote|fax).*")) return false;
         return Arrays.stream(approvedPrinters.split(";")).map(String::trim).anyMatch(printer::equals);
     }
     public Enrollment register(long shop,String printer) {
@@ -41,21 +45,60 @@ public class DeviceJobs {
         users.findById(shop).filter(u->u.getRole()==Role.PRINT_SHOP && u.getStatus()==UserStatus.ACTIVE)
                 .orElseThrow(()->new ConflictException("Select an active print shop"));
         String id=UUID.randomUUID().toString();
-        byte[] bytes=new byte[32];new SecureRandom().nextBytes(bytes);
-        String secret=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-        db.update("INSERT INTO sp_print_devices (id,shop_id,printer,secret_hash) VALUES(?,?,?,?)",id,shop,printer,digest(secret));
-        return new Enrollment(id,secret);
+        var random=new SecureRandom();
+        String code=HexFormat.of().withUpperCase().formatHex(random.generateSeed(8));
+        db.update("""
+            INSERT INTO sp_print_devices (id,shop_id,printer,secret_hash,pairing_hash,pairing_deadline)
+            VALUES(?,?,?,?,?,NOW(6)+INTERVAL 5 MINUTE)
+            """,id,shop,printer,random.generateSeed(32),digest(code));
+        return new Enrollment(id,code);
+    }
+
+    @Transactional
+    public Credential pair(String code,String printer) {
+        if(!approvedPrinter(printer)) throw new UnauthorizedException("Invalid pairing");
+        byte[] hash=digest(code.toUpperCase(Locale.ROOT));
+        var ids=db.queryForList("""
+            SELECT d.id FROM sp_print_devices d JOIN sp_users u ON u.id=d.shop_id
+            WHERE d.pairing_hash=? AND d.pairing_deadline>NOW(6) AND NOT d.revoked
+            AND BINARY d.printer=BINARY ? AND u.status='ACTIVE' AND u.role='PRINT_SHOP' FOR UPDATE
+            """,String.class,hash,printer);
+        if(ids.size()!=1) throw new UnauthorizedException("Invalid pairing");
+        String secret=Base64.getUrlEncoder().withoutPadding().encodeToString(new SecureRandom().generateSeed(32));
+        db.update("UPDATE sp_print_devices SET secret_hash=?,pairing_hash=NULL,pairing_deadline=NULL WHERE id=?",digest(secret),ids.get(0));
+        return new Credential(ids.get(0),secret);
+    }
+
+    @Transactional
+    public void status(String secret,String printer,PrinterProfile profile) {
+        Identity device=authenticate(secret);
+        if(!device.printer().equals(printer)) throw new UnauthorizedException("Wrong queue");
+        db.update("UPDATE sp_print_devices SET last_seen=NOW(6),printer_ready=?,features=?,copy_limit=? WHERE id=?",
+                profile.ready(),profile.encoded(),profile.maxCopies(),device.id());
+    }
+
+    public void requireSupport(String device,int copies,String settings) {
+        var available=db.query("""
+            SELECT printer_ready,copy_limit,features FROM sp_print_devices
+            WHERE id=? AND NOT revoked AND pairing_hash IS NULL AND last_seen>NOW()-INTERVAL 1 MINUTE
+            """,(r,n)->PrinterProfile.from(r.getBoolean(1),r.getInt(2),r.getString(3)),device);
+        if(available.isEmpty() || !available.get(0).accepts(copies,settings))
+            throw new ConflictException("Printer unavailable or settings unsupported. Check the workstation.");
+    }
+    @org.springframework.scheduling.annotation.Scheduled(fixedDelay=60000)
+    public void expirePairings() {
+        db.update("UPDATE sp_print_devices SET revoked=true,pairing_hash=NULL,pairing_deadline=NULL WHERE pairing_deadline<=NOW(6)");
     }
     public void revoke(UUID id) {
-        db.update("UPDATE sp_print_devices SET revoked=true WHERE id=?",id.toString());
+        db.update("UPDATE sp_print_devices SET revoked=true,printer_ready=false,pairing_hash=NULL,pairing_deadline=NULL WHERE id=?",id.toString());
     }
     private Identity authenticate(String secret) {
-        return db.query("SELECT d.id,d.shop_id,d.printer FROM sp_print_devices d JOIN sp_users u ON d.shop_id=u.id WHERE d.secret_hash=? AND u.status='ACTIVE' AND d.revoked=false FOR UPDATE",
+        return db.query("SELECT d.id,d.shop_id,d.printer FROM sp_print_devices d JOIN sp_users u ON d.shop_id=u.id WHERE d.secret_hash=? AND d.pairing_hash IS NULL AND u.status='ACTIVE' AND d.revoked=false FOR UPDATE",
                 (r,n)->new Identity(r.getString(1),r.getLong(2),r.getString(3)),digest(secret)).stream().filter(d -> approvedPrinter(d.printer())).findFirst()
                 .orElseThrow(()->new UnauthorizedException("Invalid device"));
     }
     public List<Device> devices(long shop) {
-        return db.query("SELECT id,printer,last_seen > NOW()-INTERVAL 1 MINUTE FROM sp_print_devices WHERE revoked=false AND shop_id=?", (r,n)->new Device(r.getString(1),r.getString(2),r.getBoolean(3)),shop);
+        return db.query("SELECT id,printer,printer_ready AND last_seen > NOW()-INTERVAL 1 MINUTE,copy_limit,features FROM sp_print_devices WHERE revoked=false AND pairing_hash IS NULL AND shop_id=?", (r,n)->new Device(r.getString(1),r.getString(2),r.getBoolean(3),PrinterProfile.from(r.getBoolean(3),r.getInt(4),r.getString(5))),shop);
     }
     @Transactional
     public Job queue(long shop,UUID request,UUID device) {
@@ -70,6 +113,8 @@ public class DeviceJobs {
             if (!device.toString().equals(job[1])) throw new ConflictException("Request already assigned to another printer");
             if (!job[2].equals("EXPIRED")) return new Job(job[0], job[2]);
         }
+        var options=db.queryForMap("SELECT copies,settings FROM sp_action_requests WHERE id=UUID_TO_BIN(?)",request.toString());
+        requireSupport(device.toString(),((Number)options.get("copies")).intValue(),(String)options.get("settings"));
         Integer eligible = db.queryForObject("""
                 SELECT COUNT(*) FROM sp_action_requests r
                 JOIN sp_access_policies p ON p.id=r.policy_id
@@ -91,11 +136,12 @@ public class DeviceJobs {
     @Transactional
     public Payload claim(String secret) {
         Identity d=authenticate(secret);
-        db.update("UPDATE sp_print_devices SET last_seen=CURRENT_TIMESTAMP WHERE id=? AND revoked=false",d.id());
-        var pending=db.query("SELECT j.id,BIN_TO_UUID(j.request_id) FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id JOIN sp_access_policies p ON p.id=r.policy_id WHERE p.revoked=false AND p.expiry_timestamp>UTC_TIMESTAMP(6) AND r.copies<=p.max_print_count-p.current_print_count AND r.status='APPROVED' AND r.authorized_device=j.device_id AND j.device_id=? AND j.state='QUEUED' AND expires_at>CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED",
-                (r,n)->new String[]{r.getString(1),r.getString(2)},d.id());
+
+        var pending=db.query("SELECT j.id,BIN_TO_UUID(j.request_id),r.copies,r.settings FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id JOIN sp_access_policies p ON p.id=r.policy_id WHERE p.revoked=false AND p.expiry_timestamp>UTC_TIMESTAMP(6) AND r.copies<=p.max_print_count-p.current_print_count AND r.status='APPROVED' AND r.authorized_device=j.device_id AND j.device_id=? AND j.state='QUEUED' AND expires_at>CURRENT_TIMESTAMP ORDER BY expires_at LIMIT 1 FOR UPDATE SKIP LOCKED",
+                (r,n)->new String[]{r.getString(1),r.getString(2),r.getString(3),r.getString(4)},d.id());
         if(pending.isEmpty()) return null;
         String[] job=pending.get(0);
+        requireSupport(d.id(),Integer.parseInt(job[2]),job[3]);
         db.update("UPDATE sp_device_jobs SET state='CLAIMED',updated_at=CURRENT_TIMESTAMP WHERE id=?",job[0]);
         var release=access.release(d.shop(),UUID.fromString(job[1]));
         return new Payload(job[0],d.printer(),release);

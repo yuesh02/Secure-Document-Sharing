@@ -48,7 +48,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if ("DELETE".equals(request.getMethod()) && "/account".equals(request.getRequestURI())) return true;
         if (!"POST".equals(request.getMethod())) return false;
         String path = request.getRequestURI();
-        return path.startsWith("/auth/account/") || "/auth/signup".equals(path) || "/auth/refresh".equals(path) || "/documents".equals(path) || "/requests".equals(path) || path.endsWith("/preview") || path.endsWith("/dispatch") || path.endsWith("/policy");
+        return "/agent/pair".equals(path) || path.startsWith("/auth/account/") || "/auth/signup".equals(path) || "/auth/refresh".equals(path) || "/documents".equals(path) || "/requests".equals(path) || path.endsWith("/preview") || path.endsWith("/dispatch") || path.endsWith("/policy");
     }
 
 }

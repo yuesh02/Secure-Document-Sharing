@@ -7,26 +7,19 @@ import api from "../../api/axios";
 export default function ShopApprovedJobs() {
   const [page, set] = useState(0),
     [error, fail] = useState(""),
-    [notice, notify] = useState(""),
+    [dispatch, notify] = useState(null),
     [busy, wait] = useState("");
   const q = useData("/requests/mine?status=APPROVED&size=10&page=" + page, 12000),
     jobs = useData("/shop/device-jobs", 5000),
     devices = useData("/shop/devices", 12000);
+  const delivery = jobs.data?.find((item) => item.id === dispatch?.id) ?? dispatch;
   async function send(job) {
     wait(job.id);
     fail("");
-    notify("");
+    notify(null);
     try {
       const { data } = await api.post("/requests/" + job.id + "/dispatch", { device: job.device });
-      notify(
-        (data.state === "QUEUED"
-          ? "Queued for two minutes."
-          : data.state === "SPOOLED"
-            ? "Sent to printer."
-            : "Delivery status: " + data.state) +
-          " Job " +
-          data.id,
-      );
+      notify(data);
       jobs.reload();
       q.reload();
     } catch (e) {
@@ -44,9 +37,9 @@ export default function ShopApprovedJobs() {
         <section className="panel stack">
           <h2>Approved requests</h2>
           {error && <p role="alert">{error}</p>}
-          {notice && (
+          {delivery?.state === "QUEUED" && (
             <p className="note" role="status">
-              {notice}
+              Queued for two minutes. Job {delivery.id}
             </p>
           )}
           <State query={devices}>
@@ -61,11 +54,11 @@ export default function ShopApprovedJobs() {
                           ? "Printer unavailable"
                           : d.online
                             ? "Online"
-                            : "Offline · The queue expires after two minutes."}
+                            : "Offline · Check the workstation and refresh."}
                       </small>
                       <button
                         className="primary"
-                        disabled={!d || !!busy || j.type !== "PRINT"}
+                        disabled={!d?.online || !!busy || j.type !== "PRINT"}
                         onClick={() => send(j)}
                       >
                         <Printer size={17} />
