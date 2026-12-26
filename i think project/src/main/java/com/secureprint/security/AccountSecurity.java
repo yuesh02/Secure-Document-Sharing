@@ -3,7 +3,7 @@ package com.secureprint.security;
 import com.secureprint.entity.*;
 import com.secureprint.exception.*;
 import com.secureprint.repository.UserRepository;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;

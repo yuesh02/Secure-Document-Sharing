@@ -40,6 +40,14 @@ curl --fail --silent --show-error "https://$PORTAL_HOST/healthz"
 
 Export PORTAL_HOST for curl separately. Test the HTTP redirect, certificate chain, cookie Secure and HttpOnly flags, MFA, verification, reset and synthetic upload through deletion with an enrolled device. Stop on any failed check, unexpected delivery or high/critical finding. Record the Git revision, resolved image IDs, migration history and evidence before considering promotion. Use the production overlay only with separate approval. There is no automatic promotion.
 
+## Runtime compatibility
+
+Build all four images together. The database build uses the MySQL 8.4 initialization script with the Ubuntu 26.04 MySQL 8.4 server and client. The container runs as UID and GID 999. Check that an existing volume belongs to the MySQL account, take a backup and test a copy before an upgrade. Keep the original image and volume snapshot. Never attach an upgraded data directory to an older server binary for rollback. Use a restored copy instead. The container includes mysql and mysqladmin. Use the separate maintenance environment for dumps.
+
+The API still runs on Java 17. Update the Windows agent package with the same release. Use a rolling maintenance window with writes paused. Existing HS256 sessions must match the expected issuer, audience, subject, expiry and session version. Reauthenticate when a session fails validation.
+
+The portal build compiles Caddy with pinned Go module updates. The converter uses headless LibreOffice. After updating any image, recheck both the functional workflow and the Grype high-severity gate on the exact images before promotion. Scans are point-in-time results. Repeat them after any rebuild or advisory database change.
+
 ## Backup and recovery
 
 Before an upgrade, pause intake, reconcile outstanding jobs and stop portal and API writers. Keep the database running. Snapshot the immutable document volume and record the release revision and image IDs. Retain the prior images and configuration. From a restricted maintenance environment with MySQL client utilities, GPG, Python and private database connectivity, mount the stopped document volume read-only as /source. Inject DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD and trusted GPG recipient fingerprint BACKUP_RECIPIENT. Use a new archive name each time.

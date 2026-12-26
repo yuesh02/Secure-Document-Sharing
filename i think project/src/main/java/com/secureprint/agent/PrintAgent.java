@@ -59,7 +59,7 @@ public final class PrintAgent {
 
     private static void run(HttpClient client,URI base,String secret,String allowed,boolean virtual,
                             boolean once,boolean clean,Path journal,boolean reportOnly) throws Exception {
-        var json=new com.fasterxml.jackson.databind.ObjectMapper();
+        var json=new tools.jackson.databind.ObjectMapper();
         while(!Thread.currentThread().isInterrupted()) {
             PrintService printer=Arrays.stream(PrintServiceLookup.lookupPrintServices(null,null))
                     .filter(p->p.getName().equals(allowed)).findFirst().orElse(null);

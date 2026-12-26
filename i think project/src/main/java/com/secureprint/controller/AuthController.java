@@ -54,7 +54,7 @@ public class AuthController {
     @PostMapping("/login")
     ResponseEntity<AuthResponse> login(@Valid @RequestBody LoginRequest request, jakarta.servlet.http.HttpServletRequest http) {
         var access = auth.login(request, http.getRemoteAddr());
-        return session(sessions.start(Long.parseLong(jwt.parse(access.token()).getPayload().getSubject()), access));
+        return session(sessions.start(Long.parseLong(jwt.parse(access.token()).getSubject()), access));
     }
 }
 

@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
     target=f"http://127.0.0.1:{api_port}"
     def start(schema,store):
         a=subprocess.Popen([java,"-jar",jar],env={**env,"DB_URL":f"jdbc:mysql://127.0.0.1:{mysql_port}/{schema}","STORAGE_DIRECTORY":str(store)},stdout=log,stderr=log)
-        try:wait_for(lambda:requests.get(target+"/documents",timeout=2).status_code==401,a)
+        try:wait_for(lambda:requests.get(target+"/ready",timeout=2).status_code==204,a)
         except BaseException:a.terminate();a.wait();raise
         return a
     def post(path,**kw):

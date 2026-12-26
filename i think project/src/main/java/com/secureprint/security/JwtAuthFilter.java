@@ -1,7 +1,6 @@
 package com.secureprint.security;
 import com.secureprint.entity.User;
 import com.secureprint.repository.UserRepository;
-import io.jsonwebtoken.Claims;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
@@ -19,9 +18,9 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         String header=request.getHeader("Authorization");
         if(header!=null && header.startsWith("Bearer ")) {
             try {
-                Claims claims=jwt.parse(header.substring(7)).getPayload();
+                var claims=jwt.parse(header.substring(7));
                 User user=users.findById(Long.valueOf(claims.getSubject())).orElse(null);
-                if(user!=null && user.getSessionVersion()==(claims.get("sv",Integer.class)==null?0:claims.get("sv",Integer.class)) && user.getStatus()==com.secureprint.entity.UserStatus.ACTIVE) {
+                if(user!=null && user.getSessionVersion()==((Number)claims.getClaim("sv")).longValue() && user.getStatus()==com.secureprint.entity.UserStatus.ACTIVE) {
                     var auth=new UsernamePasswordAuthenticationToken(user.getId(),null,java.util.List.of(new SimpleGrantedAuthority("ROLE_"+user.getRole().name())));
                     SecurityContextHolder.getContext().setAuthentication(auth);
                 }

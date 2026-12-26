@@ -21,7 +21,7 @@ Public signup is closed by default. An administrator can provision a USER or PRI
 | Portal | printshare frontend | Publish this service over HTTPS. Set PORT to its listening port and API_UPSTREAM to the private API hostname and port, for example api:8080. |
 | API | i think project | Private service. Set PORT or SERVER_PORT and mount persistent encrypted document storage at /app/storage. The entrypoint sets ownership of the mount and runs Java as UID 10001. If the host forces another UID, give that UID write access. |
 | Converter | i think project/converter | Private service, default PORT=8090. Give it writable temporary storage, a read-only root filesystem and resource limits. Block internet egress and database access using your platform’s network controls. |
-| MySQL | mysql:8.4 or an existing MySQL 8 service | Give the API a JDBC URL, a schema-specific database account and persistent database storage. Enable TLS with server identity verification when connecting to a managed database. |
+| MySQL | ./mysql (MySQL 8.4) or an approved MySQL 8.4 service | Give the API a JDBC URL, a schema-specific database account and persistent database storage. Enable TLS with server identity verification when connecting to a managed database. |
 
 For a Git-connected service, set the service root directory to its build context from the table. Each directory contains its own Dockerfile. For a release with Compose, use the HTTPS and environment overlays in RELEASE.md; if it only accepts individual images, configure the four services separately.
 

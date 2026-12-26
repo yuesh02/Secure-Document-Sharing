@@ -99,7 +99,9 @@ with tempfile.TemporaryDirectory() as tmp:
                         except requests.ConnectionError: pass
                         time.sleep(1)
                     origin=env["SECURE_PRINT_API_URL"]
-                    admin=requests.post(origin+"/auth/login",json={"email":env["ADMIN_EMAIL"],"password":password},timeout=15).json()["token"]
+                    login=requests.post(origin+"/auth/login",json={"email":env["ADMIN_EMAIL"],"password":password},timeout=15)
+                    login.raise_for_status()
+                    admin=login.json()["token"]
                     admin_headers={"Authorization":"Bearer "+admin}
                     probe=requests.post(origin+"/auth/signup",json={"name":"Pairing test","role":"PRINT_SHOP",
                         "email":"queue@example.test","password":secrets.token_urlsafe(24)},timeout=15).json()["id"]
