@@ -18,6 +18,8 @@ class StartupSecurityTest {
 
     private MockEnvironment configured() {
         return new MockEnvironment()
+                .withProperty("SECUREPRINT_PORTAL_URL","https://portal.example.org")
+                .withProperty("app.cors-allowed-origin","https://portal.example.org")
                 .withProperty("app.admin-email","operator@example.org")
                 .withProperty("app.admin-password",HexFormat.of().formatHex(random(24)))
                 .withProperty("spring.datasource.password",HexFormat.of().formatHex(random(20)))
@@ -53,6 +55,21 @@ class StartupSecurityTest {
         env.setProperty("server.address","127.0.0.1");
         StartupSecurity.validate(env);
         env.setActiveProfiles("production","local");
+        assertThrows(IllegalStateException.class,()->StartupSecurity.validate(env));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings={"production","staging"})
+    void releaseRequiresSecureMatchingOrigin(String profile) {
+        var env=configured();
+        env.setActiveProfiles(profile);
+        env.setProperty("app.refresh-cookie-secure","false");
+        assertThrows(IllegalStateException.class,()->StartupSecurity.validate(env));
+        env.setProperty("app.refresh-cookie-secure","true");
+        env.setProperty("SECUREPRINT_PORTAL_URL","http://portal.example.org");
+        env.setProperty("app.cors-allowed-origin","http://portal.example.org");
+        assertThrows(IllegalStateException.class,()->StartupSecurity.validate(env));
+        env.setProperty("SECUREPRINT_PORTAL_URL","https://portal.example.org");
         assertThrows(IllegalStateException.class,()->StartupSecurity.validate(env));
     }
 

@@ -12,6 +12,7 @@ services:
   api:
     build: ./i think project
     environment:
+      SPRING_PROFILES_ACTIVE: container-dev
       DB_URL: jdbc:mysql://db:3306/secureprint
       DB_USERNAME: secureprint
       DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}

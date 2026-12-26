@@ -8,7 +8,10 @@ import secrets
 parser = argparse.ArgumentParser()
 parser.add_argument("--admin-email", required=True)
 args = parser.parse_args()
-if not args.admin_email.isascii() or not all(c.isalnum() or c in ".+@_-" for c in args.admin_email) or args.admin_email.count("@") != 1:
+local, separator, domain = args.admin_email.partition("@")
+if (not separator or not local or "." not in domain.strip(".") or "@" in domain
+        or not args.admin_email.isascii()
+        or not all(c.isalnum() or c in ".+@_-" for c in args.admin_email)):
     parser.error("Supply an administrator email address")
 target = Path(__file__).resolve().parents[1] / ".env"
 values = {
@@ -18,6 +21,7 @@ values = {
     "APP_MASTER_KEY": base64.b64encode(secrets.token_bytes(32)).decode(),
     "DB_PASSWORD": secrets.token_urlsafe(32),
     "MYSQL_ROOT_PASSWORD": secrets.token_urlsafe(40),
+    "SECUREPRINT_ADMIN_TOTP_HEX": secrets.token_hex(20),
     "PUBLIC_SIGNUP": "false",
     "PORTAL_ORIGIN": "http://localhost:3001",
     "SECURE_COOKIE": "false",
@@ -29,4 +33,4 @@ except FileExistsError:
 with os.fdopen(fd, "w", encoding="utf-8") as out:
     for key, value in values.items():
         out.write(f"{key}={value}\n")
-print("Private .env created. Read ADMIN_PASSWORD locally for the first sign-in.")
+print("Private .env created. Enroll the generated MFA seed and store the admin password privately.")

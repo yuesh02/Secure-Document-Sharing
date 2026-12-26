@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix="sp-drill-",dir=".local",ignore_cleanup_
     home=folder/"gnupg";home.mkdir()
     env={**os.environ,"GNUPGHOME":str(home),"GPG_BINARY":gpg,"MYSQL_PWD":pw,"DB_PASSWORD":pw,"DB_USERNAME":"root","DB_PORT":str(mysql_port),"DB_HOST":"127.0.0.1","APP_MASTER_KEY":base64.b64encode(secrets.token_bytes(32)).decode(),"JWT_SECRET":secrets.token_hex(32),"SERVER_PORT":str(api_port),"SERVER_ADDRESS":"127.0.0.1","SECUREPRINT_VERIFY_EMAIL":"false","ADMIN_EMAIL":"","ADMIN_PASSWORD":"","SPRING_FLYWAY_TABLE":"sp_flyway_history","SPRING_FLYWAY_LOCATIONS":"classpath:db/shared-local"}
     import hmac
-    env.update(SPRING_PROFILES_ACTIVE="production", ADMIN_EMAIL="operator@example.test",
+    env.update(SPRING_PROFILES_ACTIVE="production", SECUREPRINT_PORTAL_URL="https://portal.example.test", CORS_ALLOWED_ORIGIN="https://portal.example.test", ADMIN_EMAIL="operator@example.test",
                ADMIN_PASSWORD=secrets.token_urlsafe(30), SECUREPRINT_ADMIN_TOTP_HEX=secrets.token_hex(20),
                RESEND_API_KEY="", APP_ADDITIONAL_KEYS="", APP_KEY_VERSION="1")
     # Oracle's Windows PATH shim can leave the source JVM serving the restore port.

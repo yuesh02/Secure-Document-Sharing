@@ -51,6 +51,14 @@ public final class StartupSecurity implements ApplicationContextInitializer<Conf
             if (pair.length!=2 || !pair[0].matches("[1-9][0-9]*")) throw invalid("APP_ADDITIONAL_KEYS");
             checkKey("APP_ADDITIONAL_KEYS", pair[1], used);
         }
+        if (profiles.stream().anyMatch(Set.of("staging","production","prod")::contains)) {
+            String origin = env.getProperty("SECUREPRINT_PORTAL_URL", "");
+            if (profiles.size()!=1 || !origin.matches("https://[A-Za-z0-9.-]+(:[0-9]{1,5})?")
+                    || !origin.equals(env.getProperty("app.cors-allowed-origin"))
+                    || !env.getProperty("app.refresh-cookie-secure", Boolean.class, true)
+                    || env.getProperty("app.swagger-enabled", Boolean.class, false))
+                throw invalid("release HTTPS origin, cookie or profile");
+        }
         String mail = env.getProperty("RESEND_API_KEY","");
         boolean smtp=!env.getProperty("spring.mail.host","").isBlank();
         boolean verify=env.getProperty("SECUREPRINT_VERIFY_EMAIL",Boolean.class,false);

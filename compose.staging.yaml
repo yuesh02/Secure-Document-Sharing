@@ -1,0 +1,5 @@
+name: printshare-staging
+services:
+  api:
+    environment:
+      SPRING_PROFILES_ACTIVE: staging

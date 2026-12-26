@@ -1,0 +1,24 @@
+# Combine with exactly one environment overlay. Requires Compose 2.24.4+.
+services:
+  portal:
+    ports: !override
+      - "80:80"
+      - "443:443"
+    environment:
+      SITE_ADDRESS: https://${PORTAL_HOST:?Set the DNS hostname}
+    volumes:
+      - certificates:/data
+  api:
+    environment:
+      SECUREPRINT_PORTAL_URL: https://${PORTAL_HOST:?Set the DNS hostname}
+      CORS_ALLOWED_ORIGIN: https://${PORTAL_HOST:?Set the DNS hostname}
+      APP_REFRESH_COOKIE_SECURE: "true"
+      SECUREPRINT_PUBLIC_SIGNUP: "false"
+      SECUREPRINT_VERIFY_EMAIL: "true"
+      SECUREPRINT_MAIL_FROM: ${MAIL_FROM:?Set a verified sender}
+      SPRING_MAIL_HOST: ${SMTP_HOST:?Set SMTP host}
+      SPRING_MAIL_PORT: ${SMTP_PORT:-587}
+      SPRING_MAIL_USERNAME: ${SMTP_USERNAME:?Set SMTP login}
+      SPRING_MAIL_PASSWORD: ${SMTP_PASSWORD:?Set SMTP password}
+volumes:
+  certificates:
