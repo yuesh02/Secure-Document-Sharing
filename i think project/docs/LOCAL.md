@@ -44,7 +44,7 @@ The Windows launcher uses Ubuntu in WSL. The converter requires libreoffice-writ
 
 ## Register and operate a local print workstation
 
-Follow [the Windows runbook](../../WINDOWS_RUNBOOK.md#5-demo-workstation-terminal-three) for the one-time code, virtual test, device revocation and physical service. The launcher with no arguments lists Java queues. Only the explicit virtual test accepts a loopback HTTP API.
+Follow [the Windows runbook](../../Project%20Documentation/WINDOWS_RUNBOOK.md#5-demo-workstation-terminal-three) for the one-time code, virtual test, device revocation and physical service. The launcher with no arguments lists Java queues. Only the explicit virtual test accepts a loopback HTTP API.
 
 Use the following from the backend folder with the frontend dependencies installed. It uses synthetic data and isolated MySQL instances. The test requires Edge and Microsoft Print to PDF. The virtual queue processes a real signed job and validates its rendered page count before acknowledging submission.
 
