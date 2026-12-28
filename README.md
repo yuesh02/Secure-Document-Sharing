@@ -1,5 +1,7 @@
 # PrintShare
 
+**Start here** · [Run locally and present a demo](RUN_AND_DEMO.md) · [Architecture and developer handbook](DEVELOPER_GUIDE.md)
+
 PrintShare lets a document owner authorize a specific shop workstation to print a bounded number of copies. The shop browser handles credentials and job metadata. The native Windows agent receives the signed printable payload.
 
 ## Local demonstration

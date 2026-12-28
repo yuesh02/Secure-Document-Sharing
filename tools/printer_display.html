@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrintShare · Virtual printer</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#142e35;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
+main{width:min(1100px,92%);margin:auto;padding:26px 0}
+header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+strong{font-size:21px;letter-spacing:-.6px}strong span{color:#00796d}
+small,p,footer{color:#516870;font-size:14px}p,h1,h2{margin:0}h1{font-size:clamp(26px,4vw,37px);letter-spacing:-1px;line-height:1.25}
+h2{font-size:20px;letter-spacing:-.4px}
+header{padding-bottom:18px;border-bottom:1px solid #dce6e8}
+#ready{border-radius:20px;padding:6px 14px;background:#fff0d9;color:#864d05;font-size:14px;font-weight:600}
+#ready.on{background:#d7f5eb;color:#006455}
+.title{margin:26px 0 20px}
+button{border:1px solid #a3c4c1;border-radius:9px;padding:10px 16px;font:600 14px "Segoe UI",sans-serif;color:#00695d;background:white;cursor:pointer}
+button:hover{background:#edf9f6}button:focus-visible{outline:3px solid #009b8f;outline-offset:4px}
+button:disabled{opacity:.5;cursor:default}
+article,section{background:white;border:1px solid #dce5e7;border-radius:18px;overflow:hidden}
+article{display:grid;grid-template-columns:1.1fr 1fr}
+figure{margin:0;text-align:center;background:#e4f2f0;display:grid;align-content:center;justify-items:center;padding:24px 14px}
+svg{width:min(100%,425px);display:block}
+figcaption{font-size:14px;color:#395959}
+aside{padding:30px 36px}
+.label{font-size:12px;letter-spacing:1.4px;text-transform:uppercase;color:#007267;font-weight:700;margin-bottom:7px}
+#status{font-size:26px;line-height:1.25;margin-bottom:6px}
+ol{padding:0;list-style:none;margin:23px 0 0}
+li{display:flex;align-items:flex-start;gap:14px;position:relative;padding-bottom:17px;color:#516870}
+li:last-child{padding-bottom:0}
+li:not(:last-child):before{content:"";position:absolute;top:29px;left:14px;height:calc(100% - 28px);width:2px;background:#dce6e8}
+i{border-radius:50%;background:#edf1f2;display:grid;place-items:center;font:600 14px system-ui;width:30px;height:30px;flex:none}
+.done i{background:#00796d;color:white}.done b{color:#133c39}.done:not(:last-child):before{background:#76bfb7}
+b{font-weight:600}li small{display:block;font-size:13px}
+section{margin:18px 0;padding:20px 28px}
+.job{display:grid;grid-template-columns:1fr 1.25fr 1fr 1.6fr;gap:10px;padding:12px 0;border-top:1px solid #e2ebec;align-items:center;font-size:14px}
+.job:first-child{margin-top:14px}.job:last-child{padding-bottom:0}.job b{color:#00675c}
+code{font-size:14px}
+#sheet{transform:translateY(-90px)}.out #sheet{transform:translateY(0)}
+.moving #sheet{animation:feed 1.8s ease-out both}
+@keyframes feed{from{transform:translateY(-90px)}to{transform:translateY(0)}}
+@media(max-width:760px){article{grid-template-columns:1fr}svg{width:min(80%,300px)}aside,section{padding:20px}.job{grid-template-columns:1fr 1fr}figure{padding:12px}header{padding-bottom:12px}.title{margin:16px 0}main{padding:16px 0}}
+@media(prefers-reduced-motion:reduce){.moving #sheet{animation:none}}
+</style>
+<main>
+<header><strong>Print<span>Share</span> <small> &nbsp; / &nbsp; Workstation</small></strong><div id="ready" role="status">Connecting…</div></header>
+<div class="row title"><div><h1>Virtual printer</h1><p>Microsoft Print to PDF · Windows print agent</p></div>
+<button id="play" disabled>↻ &nbsp; Replay last delivery</button></div>
+<article>
+<figure>
+<svg viewBox="0 0 440 320" role="img" aria-label="Illustration of a virtual printer with a generic sheet of paper">
+<ellipse cx="220" cy="276" rx="173" ry="17" fill="#cee4e0"/>
+<rect x="95" y="46" width="250" height="90" rx="11" fill="#49666a"/>
+<rect x="114" y="14" width="212" height="112" rx="5" fill="white" stroke="#c2d9d7" stroke-width="2"/>
+<path d="M136 42h72m-72 14h160m-160 14h116" stroke="#cfe1df" stroke-width="6" stroke-linecap="round"/>
+<path d="M64 125l35-40h242l35 40" fill="#bccfce"/>
+<rect x="50" y="114" width="340" height="145" rx="24" fill="#28484e"/>
+<rect x="50" y="106" width="340" height="83" rx="21" fill="#fff"/>
+<rect x="76" y="130" width="120" height="34" rx="7" fill="#173a40"/>
+<text id="lcd" x="136" y="152" fill="#8eead7" font-size="13" font-family="monospace" text-anchor="middle">WAITING</text>
+<circle cx="345" cy="148" r="14" fill="#e1efec"/><circle id="led" cx="345" cy="148" r="7" fill="#a4b2b5"/>
+<rect x="92" y="204" width="256" height="31" rx="8" fill="#112e34"/>
+<path d="M100 224h240l24 53H76z" fill="#47686c"/>
+<clipPath id="slot"><rect x="80" y="218" width="280" height="100"/></clipPath>
+<g clip-path="url(#slot)"><g id="sheet">
+<path d="M114 218h212l22 83H92z" fill="white" stroke="#c9dedc"/>
+<path d="M139 241h83m-87 14h164m-168 14h96" stroke="#cddfde" stroke-width="6" stroke-linecap="round"/>
+<circle cx="286" cy="275" r="13" fill="#00796d"/><path d="M280 275l4 4 8-9" stroke="white" stroke-width="3" fill="none"/>
+</g></g></svg>
+<figcaption>Illustration only · No PDF content displayed</figcaption>
+</figure>
+<aside>
+<div id="mode" class="label">Live queue</div>
+<div aria-live="polite"><h2 id="status">Waiting for data</h2><p id="info"></p></div>
+<ol>
+<li><i>1</i><div><b>Job queued</b><small>The shop sent an approved request.</small></div></li>
+<li><i>2</i><div><b>Workstation claimed job</b><small>The enrolled agent collects the release.</small></div></li>
+<li><i>3</i><div><b>Sent to printer</b><small>Windows accepted the virtual print job.</small></div></li>
+<li><i>4</i><div><b>Deletion complete</b><small id="cleanup">Document key and encrypted file removed.</small></div></li>
+</ol>
+</aside>
+</article>
+<section><div class="row"><h2>Recent deliveries</h2><small id="sync">Waiting for updates</small></div><div id="jobs"></div></section>
+<footer>Read-only walkthrough · No paper is printed.<span>Replay never resends a job.</span></footer>
+</main>
+<script>
+const el=id=>document.getElementById(id);
+const labels={QUEUED:'Waiting for the agent',CLAIMED:'Workstation claimed job',SPOOLED:'Sent to printer',FAILED:'Delivery failed',OUTCOME_UNKNOWN:'Outcome unknown',EXPIRED:'Queue window expired',RESOLVED:'Review closed',REISSUE_REQUESTED:'Reissue requested'};
+let data, replay, timer, previous, lastList;
+function stopReplay(){clearInterval(timer); replay=null}
+function draw(){
+ const job=data.jobs[0], state=job?.state, delivered=state==='SPOOLED';
+ const step=replay?.step ?? (delivered?3:state==='CLAIMED'?2:state==='QUEUED'?1:0);
+ const clean=job?.clean && (!replay||step===4);
+ el('mode').textContent=replay?'Replay · recorded delivery':job?'Live queue · latest update':'Live queue';
+ el('status').textContent=replay?['','Job queued','Workstation claimed job','Sent to printer','Deletion complete'][step]:job?labels[state]||'Check delivery':'Waiting for a job';
+ const copies=job?.copies;
+ el('info').textContent=job?'#'+job.id+' · '+copies+(copies===1?' copy':' copies')+' · '+(job.settings?.split('/').pop()==='ALL'?'All pages':'Pages '+(job.settings?.split('/').pop()||'as requested')):'Select Send to printer in the shop to begin.';
+ if(['OUTCOME_UNKNOWN','FAILED'].includes(state)) el('info').textContent+=' · Check with admin before retrying.';
+ el('cleanup').textContent=clean?'Document key and encrypted file removed.':replay?'Waiting for the recorded cleanup step.':job?.closed?'Access closed. Cleanup pending.':job?'Waiting for access to end.':'Waiting for a delivery.';
+ document.querySelectorAll('li').forEach((li,n)=>{
+   const done=n===3?clean:n<step;
+   li.classList.toggle('done',!!done);
+   li.querySelector('i').textContent=done?'✓':n+1;
+ });
+ const svg=document.querySelector('svg');
+ svg.classList.toggle('out',step>=3);
+ svg.classList.toggle('moving',!!replay && step===3);
+ el('lcd').textContent=step>=3?'ACCEPTED':step===2?'RECEIVING':step===1?'QUEUED':data.ready?'READY':'OFFLINE';
+ el('play').disabled=!delivered;
+ el('play').textContent=replay?'Return to live view':'↻  Replay last delivery';
+}
+function animate(){
+ stopReplay(); replay={step:1}; draw();
+ timer=setInterval(()=>{
+   if(replay.step>= (data.jobs[0].clean?4:3))stopReplay();
+   else replay.step++;
+   draw();
+ },2200);
+}
+el('play').onclick=()=>{if(replay){stopReplay();draw()}else animate()};
+async function poll(){
+ try{
+  const res=await fetch('/queue',{signal:AbortSignal.timeout(5500)});
+  if(!res.ok)throw Error();
+  data=await res.json();
+  el('ready').className=data.ready?'on':'';
+  el('ready').textContent=data.ready?'●  Printer ready':'●  Printer offline';
+  el('led').setAttribute('fill',data.ready?'#00796d':'#ae6716');
+  el('sync').textContent='Updated '+new Date().toLocaleTimeString();
+  const job=data.jobs[0], key=job?.id+'-'+job?.state;
+  if(previous!==key){
+   stopReplay();
+   if(previous!==undefined && job?.state==='SPOOLED'&&!matchMedia('(prefers-reduced-motion: reduce)').matches)animate();
+   previous=key;
+  }
+  draw();
+  const list=JSON.stringify(data.jobs);
+  if(lastList!==list){
+   lastList=list;
+   el('jobs').replaceChildren();
+   if(!data.jobs.length)el('jobs').textContent='No jobs have been dispatched yet.';
+   for(const j of data.jobs){
+    const row=document.createElement('div');row.className='job';
+    for(const [tag,value] of [['code','#'+j.id],['span',j.time],['span',j.copies+(j.copies===1?' copy':' copies')],['b',labels[j.state]||'Check delivery']]){
+     const cell=document.createElement(tag);cell.textContent=value;row.append(cell);
+    }
+    el('jobs').append(row);
+   }
+  }
+ }catch{
+  stopReplay();previous=undefined;lastList=null;data={ready:false,jobs:[]};draw();
+  el('ready').className='';el('ready').textContent='Connection lost';
+  el('led').setAttribute('fill','#ae6716');
+  el('status').textContent='Queue unavailable';el('info').textContent='Check the walkthrough database and display service.';
+  el('jobs').textContent='Reconnecting…';el('sync').textContent='';
+ }finally{setTimeout(poll,1200)}
+}
+poll();
+</script>
+</html>

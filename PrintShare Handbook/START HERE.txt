@@ -1,0 +1,16 @@
+PRINTSHARE  |  BEGIN HERE
+
+1. If this folder came in a ZIP, extract it first.
+2. Double-click START HERE.html. It opens in your browser, even offline.
+3. For this laptop, read Run and demo A. For another Windows PC, extract
+   PrintShare-source.zip and use Run and demo B. Do not copy a private database.
+4. Open Examples / Practice form.html and use Ctrl+P to save a practice PDF.
+5. Read Presenter notes for the demo or First code change for development.
+
+Guides contains the editable Markdown chapters. Reference contains additional
+technical notes. PrintShare-source.zip is a snapshot of project files, not a
+preinstalled app. A fresh install needs tools and internet for dependencies.
+The prepared virtual display and existing logins are specific to the original PC.
+No customer uploads, active login passwords or private key files are included.
+
+For real hardware open Physical printer setup.html or chapter 10.
