@@ -9,7 +9,7 @@ dist/
 .local/
 .local-review/
 **/.github/modernize/
-/printshare frontend/secure-print/
+/frontend/secure-print/
 storage/
 uploads/
 *.pdf
@@ -39,7 +39,7 @@ node_modules/
 # Sensitive configuration
 .env
 .env.*
-!.env.example
+!/.env.example
 application-local.properties
 application-local.yml
 

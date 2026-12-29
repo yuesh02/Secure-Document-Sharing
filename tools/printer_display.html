@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>PrintShare · Virtual printer</title>
+<title>PrintShare · Virtual Printer 1</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f4f7f8;color:#142e35;font:16px/1.5 "Segoe UI",system-ui,sans-serif}
 main{width:min(1100px,92%);margin:auto;padding:26px 0}
@@ -44,7 +44,7 @@ code{font-size:14px}
 </style>
 <main>
 <header><strong>Print<span>Share</span> <small> &nbsp; / &nbsp; Workstation</small></strong><div id="ready" role="status">Connecting…</div></header>
-<div class="row title"><div><h1>Virtual printer</h1><p>Microsoft Print to PDF · Windows print agent</p></div>
+<div class="row title"><div><h1>Virtual Printer 1</h1><p>Windows print agent</p></div>
 <button id="play" disabled>↻ &nbsp; Replay last delivery</button></div>
 <article>
 <figure>
@@ -81,7 +81,7 @@ code{font-size:14px}
 </aside>
 </article>
 <section><div class="row"><h2>Recent deliveries</h2><small id="sync">Waiting for updates</small></div><div id="jobs"></div></section>
-<footer>Read-only walkthrough · No paper is printed.<span>Replay never resends a job.</span></footer>
+<footer>Virtual Printer 1 · No paper is printed.<span>Replay never resends a job.</span></footer>
 </main>
 <script>
 const el=id=>document.getElementById(id);
@@ -152,7 +152,7 @@ async function poll(){
   stopReplay();previous=undefined;lastList=null;data={ready:false,jobs:[]};draw();
   el('ready').className='';el('ready').textContent='Connection lost';
   el('led').setAttribute('fill','#ae6716');
-  el('status').textContent='Queue unavailable';el('info').textContent='Check the walkthrough database and display service.';
+  el('status').textContent='Queue unavailable';el('info').textContent='Check the PrintShare database and display service.';
   el('jobs').textContent='Reconnecting…';el('sync').textContent='';
  }finally{setTimeout(poll,1200)}
 }

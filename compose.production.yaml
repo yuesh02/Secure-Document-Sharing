@@ -1,5 +1,0 @@
-name: printshare-production
-services:
-  api:
-    environment:
-      SPRING_PROFILES_ACTIVE: production

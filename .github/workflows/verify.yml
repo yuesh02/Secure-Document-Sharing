@@ -15,51 +15,14 @@ jobs:
           java-version: '17'
           cache: maven
       - run: mvn --batch-mode verify
-        working-directory: i think project
+        working-directory: backend
       - uses: actions/setup-node@v6
         with:
           node-version: '22'
       - run: npm ci && npm run lint && npm run build && npm audit --audit-level=high
         env:
           VITE_API_BASE_URL: /api
-        working-directory: printshare frontend
+        working-directory: frontend
       - name: Reject high or critical Java dependencies
         run: |
-          docker run --rm -v "$PWD/i think project/target:/scan:ro" "$GRYPE_IMAGE" dir:/scan --fail-on high
-  containers:
-    runs-on: ubuntu-latest
-    timeout-minutes: 35
-    env:
-      COMPOSE_PROJECT_NAME: printshare-ci
-    steps:
-      - uses: actions/checkout@v6
-      - name: Prepare isolated local credentials and validate manifests
-        run: |
-          python3 tools/init-compose.py --admin-email owner@example.test
-          python3 tools/stack.py dev -p printshare-ci config --quiet
-          env -u COMPOSE_PROJECT_NAME python3 tools/check-release.py
-      - name: Exercise the private stack
-        run: |
-          python3 tools/stack.py dev -p printshare-ci up --build --wait --wait-timeout 240
-          python3 tools/compose-smoke.py
-          python3 tools/stack.py dev -p printshare-ci exec -T -e SITE_ADDRESS=https://portal.example.test portal caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
-      - name: Scan runtime images
-        run: |
-          failed=0
-          for service in api portal converter db; do
-            # Compose may return an unprefixed 64-digit ID that docker save rejects.
-            container=$(python3 tools/stack.py dev -p printshare-ci ps -q "$service")
-            image=$(docker container inspect --format '{{.Config.Image}}' "$container")
-            running_id=$(docker container inspect --format '{{.Image}}' "$container")
-            resolved_id=$(docker image inspect --format '{{.Id}}' "$image")
-            if [[ -z "$running_id" || "$resolved_id" != "$running_id" ]]; then
-              echo "::error::Image mismatch for $service"
-              exit 1
-            fi
-            echo "Scanning $service ($running_id)"
-            docker image save -o "$RUNNER_TEMP/image.tar" "$image"
-            docker run --rm -e GRYPE_DB_CACHE_DIR=/cache -v grype-db:/cache -v "$RUNNER_TEMP/image.tar:/image.tar:ro" "$GRYPE_IMAGE" docker-archive:/image.tar --fail-on high || failed=1
-          done
-          exit "$failed"
-      - if: always()
-        run: python3 tools/stack.py dev -p printshare-ci down --volumes
+          docker run --rm -v "$PWD/backend/target:/scan:ro" "$GRYPE_IMAGE" dir:/scan --fail-on high

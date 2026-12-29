@@ -1,5 +1,7 @@
-"""Loopback presentation display for the isolated Windows walkthrough."""
+"""Loopback presentation display for the paired virtual printer."""
 import json
+import sys
+from uuid import UUID
 import os
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -12,10 +14,11 @@ PORT = 3003
 PAGE = Path(__file__).with_name("printer_display.html")
 # Same receipt criteria as ExactPrintController. Never select filenames, content,
 # credentials, paths or customer identifiers into the response.
-SQL = """
+device = UUID(os.environ["PRINTSHARE_DISPLAY_ID"])
+SQL = f"""
 START TRANSACTION READ ONLY;
-SELECT EXISTS(SELECT 1 FROM sp_print_devices a JOIN sp_users u ON u.id=a.shop_id
- WHERE u.email='shop@example.test' AND a.printer='Microsoft Print to PDF'
+SELECT EXISTS(SELECT 1 FROM sp_print_devices a
+ WHERE a.id='{device}' AND a.printer='Microsoft Print to PDF'
  AND NOT a.revoked AND a.pairing_hash IS NULL AND a.printer_ready
  AND a.last_seen>NOW()-INTERVAL 1 MINUTE);
 SELECT JSON_OBJECT('id', LEFT(j.id,8), 'copies',r.copies,'settings',r.settings,
@@ -28,9 +31,9 @@ SELECT JSON_OBJECT('id', LEFT(j.id,8), 'copies',r.copies,'settings',r.settings,
  AND NOT EXISTS (SELECT 1 FROM sp_document_versions v JOIN sp_blob_deletions b
  ON b.path=v.encrypted_path WHERE v.document_id=d.id)))
 FROM sp_device_jobs j JOIN sp_action_requests r ON r.id=j.request_id
-JOIN sp_print_devices a ON a.id=j.device_id JOIN sp_users u ON u.id=a.shop_id
+JOIN sp_print_devices a ON a.id=j.device_id
 JOIN sp_documents d ON d.id=r.document_id JOIN sp_access_policies p ON p.id=r.policy_id
-WHERE u.email='shop@example.test' AND a.printer='Microsoft Print to PDF'
+WHERE a.id='{device}' AND a.printer='Microsoft Print to PDF'
 ORDER BY j.updated_at DESC,j.id LIMIT 6;
 COMMIT;
 """
@@ -45,8 +48,8 @@ def read_queue():
         if monotonic() >= expires:
             try:
                 result = subprocess.run(
-                    ["mysql.exe", "--no-defaults", "--host=127.0.0.1", "--port=13307",
-                     "--user=tour", "--database=walkthrough", "--batch", "--raw",
+                    ["mysql.exe", "--no-defaults", "--host=127.0.0.1", "--port=" + sys.argv[1],
+                     "--user=" + sys.argv[3], "--database=" + sys.argv[2], "--batch", "--raw",
                      "--skip-column-names", "--connect-timeout=2"],
                     input=SQL, capture_output=True, text=True, check=True, timeout=4,
                     creationflags=subprocess.CREATE_NO_WINDOW)
