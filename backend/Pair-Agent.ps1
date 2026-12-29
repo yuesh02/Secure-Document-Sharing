@@ -11,7 +11,12 @@ function Request-PrintShareCredential {
     if ($value -notmatch '^[0-9a-f]{16}$') { throw 'Invalid pairing code format.' }
     $body=@{printer=$Queue;code=$value} | ConvertTo-Json -Compress
     try {
+        if ($Origin.AbsoluteUri -eq 'https://127.0.0.1:8443/' -and (Test-Path "$PSScriptRoot\.local\printer.pem")) {
+            $result=$body | node.exe "$PSScriptRoot\..\tools\printer-tls.cjs" pair | ConvertFrom-Json
+            if ($LASTEXITCODE) {throw 'Local pairing failed'}
+        } else {
         $result=Invoke-RestMethod -Method Post -Uri ([uri]::new($Origin,'/agent/pair')) -Body ([Text.Encoding]::UTF8.GetBytes($body)) -ContentType 'application/json' -MaximumRedirection 0 -TimeoutSec 15
+        }
     } catch { throw 'Pairing failed. Check the server, exact queue name and code expiration.' }
     if ($result.secret -cnotmatch '^[A-Za-z0-9_-]{43}$') { throw 'Pairing did not return a valid credential.' }
     return ConvertTo-SecureString -AsPlainText -Force -String $result.secret

@@ -11,6 +11,9 @@ public interface ActionRequestRepository extends JpaRepository<ActionRequest, UU
     @org.springframework.data.jpa.repository.Query(value="SELECT * FROM sp_action_requests WHERE id=:id FOR UPDATE",nativeQuery=true)
     java.util.Optional<ActionRequest> lockDecision(UUID id);
 
+    @org.springframework.data.jpa.repository.Query(value="SELECT copies FROM sp_exact_print_grants WHERE policy_id=:policy", nativeQuery=true)
+    java.util.Optional<Integer> ownerCopies(UUID policy);
+
     @org.springframework.data.jpa.repository.Query(value="SELECT printer FROM sp_print_devices WHERE id=:device AND shop_id=:shop AND revoked=false",nativeQuery=true)
     java.util.Optional<String> registeredPrinter(@org.springframework.data.repository.query.Param("device") String device,
                                               @org.springframework.data.repository.query.Param("shop") Long shop);

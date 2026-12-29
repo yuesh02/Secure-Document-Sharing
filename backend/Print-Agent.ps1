@@ -16,6 +16,9 @@ if (!$ApiUrl -or (!$VirtualTest -and $ApiUrl.Scheme -ne 'https') -or $ApiUrl.Use
     throw 'Supply the HTTPS API origin or use -VirtualTest on loopback.'
 }
 $folder=Join-Path $PSScriptRoot '.local'
+if ($ApiUrl.AbsoluteUri -eq 'https://127.0.0.1:8443/' -and (Test-Path "$folder\printer.jks")) {
+    $launch=@("-Djavax.net.ssl.trustStore=$folder\printer.jks",'-Djavax.net.ssl.trustStoreType=JKS','-Djavax.net.ssl.trustStorePassword=changeit') + $launch
+}
 [IO.Directory]::CreateDirectory($folder) | Out-Null
 $origin=$ApiUrl.AbsoluteUri.TrimEnd('/')
 $sha=[Security.Cryptography.SHA256]::Create()

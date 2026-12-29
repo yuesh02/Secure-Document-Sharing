@@ -62,6 +62,11 @@ final class PrintableDocument {
 
     static byte[] preview(byte[] bytes) throws IOException {
         if (isPdf(bytes)) return bytes;
+        return forPrint(bytes);
+    }
+
+    // The release path clears the decrypted buffer, so always return independent bytes.
+    static byte[] forPrint(byte[] bytes) throws IOException {
         try (var pdf = open(bytes); var output = new ByteArrayOutputStream()) {
             pdf.save(output);
             return output.toByteArray();

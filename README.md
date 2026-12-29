@@ -23,7 +23,9 @@ Enable **Microsoft Print to PDF** in Windows. In the admin account, open **Print
 
 Use separate browser profiles for the customer and shop. Upload a sample PDF, allow one copy and choose manual approval. Enter the code at the shop, submit the request, approve it as the customer and send it to the printer. Check **Print history** for the outcome and remaining copies.
 
-For a physical printer, print a Windows test page first. The agent requires a trusted HTTPS endpoint for the same backend. Set `PRINTER_MODE=physical`, `PRINTER_NAME` and `PRINTER_API_URL` in the root `.env`, then register and pair the exact Windows queue name. The local launcher provides HTTP on loopback only.
+For a physical printer, print a Windows test page first. The agent requires a trusted HTTPS endpoint for the same backend. Set `PRINTER_MODE=physical`, `PRINTER_NAME` and `PRINTER_API_URL` in the root `.env`, then register and pair the exact Windows queue name.
+
+On this installation, `https://127.0.0.1:8443` forwards printer requests to the local API. Start PrintShare launches the HTTPS listener when the local certificate bundle is present. Keep `printer.p12`, `printer-pass.xml`, `printer.pem` and `printer.jks` in `backend/.local` private and together. Renew the certificate and update both trust files before it expires.
 
 ## Development
 

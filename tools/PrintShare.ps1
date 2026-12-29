@@ -1,4 +1,4 @@
-param([ValidateSet('Start','Stop','Login','Pair','Share','Api','Web','Agent')]$Action='Start',[switch]$NoBrowser)
+param([ValidateSet('Start','Stop','Login','Pair','Share','Api','Web','Agent','PrinterTls')]$Action='Start',[switch]$NoBrowser)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot
 Set-Location -LiteralPath $root
@@ -33,8 +33,9 @@ if ($Action -eq 'Login') {
         $file=if ($role -eq 'admin') {'local-admin'} else {$role}
         Set-Clipboard -Value ([Net.NetworkCredential]::new('',(Import-Clixml "$state\$file.xml")).Password)
     } else { & .\backend\Copy-LocalAdminPassword.ps1 }
-    Read-Host 'Password copied. Paste it, then press Enter to clear the clipboard' | Out-Null
-    Set-Clipboard -Value ''
+    Read-Host 'Paste the password in the browser with Ctrl+V. Then return here and press Enter to clear the clipboard' | Out-Null
+    Add-Type -AssemblyName System.Windows.Forms
+    [System.Windows.Forms.Clipboard]::Clear()
     return
 }
 function Start-Component($kind,$script=$PSCommandPath,$mode=$kind) {
@@ -59,7 +60,7 @@ function Get-OwnedProcess($kind) {
 }
 if ($Action -eq 'Stop') {
     if ((Read-Host 'Finish all print jobs first. Type STOP to close launcher services') -ne 'STOP') {return}
-    foreach ($kind in 'Agent','Display','Web','Api') {
+    foreach ($kind in 'Agent','Display','PrinterTls','Web','Api') {
         $p=Get-OwnedProcess $kind
         if ($p) {
             Write-Host "Stopping $kind..."
@@ -139,12 +140,22 @@ if ($Action -eq 'Web') {
     node.exe node_modules/vite/bin/vite.js --host 127.0.0.1 --port $webPort --strictPort
     return
 }
+if ($Action -eq 'PrinterTls') {
+    [Net.NetworkCredential]::new('',(Import-Clixml "$state\printer-pass.xml")).Password | node.exe "$PSScriptRoot\printer-tls.cjs" $apiPort
+    exit $LASTEXITCODE
+}
 $queue='Microsoft Print to PDF'
 $options=@{VirtualTest=$true;ApiUrl=$api}
 if ($config.PRINTER_MODE -eq 'physical') {
     $queue=$config.PRINTER_NAME
     if (!$queue -or $config.PRINTER_API_URL -notmatch '^https://[^/?#@]+/?$') {throw 'Set PRINTER_NAME and a trusted HTTPS PRINTER_API_URL in .env'}
     $options=@{Printer=$queue;ApiUrl=$config.PRINTER_API_URL}
+    if ($config.PRINTER_API_URL -eq 'https://127.0.0.1:8443' -and (Test-Path "$state\printer.p12") -and $Action -in 'Start','Pair') {
+        if (!(Test-Port 8443)) {
+            $tls=Start-Component PrinterTls
+            Wait-Ready 8443 '' $tls
+        }
+    }
 } elseif ($config.PRINTER_MODE -notin 'off','virtual') {throw 'Check PRINTER_MODE'}
 if ($Action -in 'Agent','Pair') {
     if ($config.PRINTER_MODE -eq 'off') {throw 'Printer disabled in .env'}

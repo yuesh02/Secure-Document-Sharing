@@ -35,12 +35,13 @@ public class RequestService {
     public ActionRequestResponse create(Long shopId, CreateRequest input) {
         User shop = users.findById(shopId).orElseThrow(() -> notFound());
         AccessPolicy policy;
+        int copies;
         try {
             policy = policies.resolveToken(input.token());
             if (input.type() != RequestType.PRINT) throw violation(ErrorCode.ACTION_NOT_ALLOWED, "Only PRINT requests are supported");
             guard.check(policy, PolicyAction.PRINT);
-            if (input.copies() != null && input.copies() > policy.getMaxPrintCount() - policy.getCurrentPrintCount())
-                throw violation(ErrorCode.PRINT_LIMIT_REACHED, "Insufficient remaining copies");
+            int remaining = policy.getMaxPrintCount() - policy.getCurrentPrintCount();
+            copies = ownerCount(remaining, requests.ownerCopies(policy.getId()), input.copies());
             if (requests.existsByPolicyAndRequestedByAndTypeAndStatus(policy, shop, RequestType.PRINT, RequestStatus.PENDING)) {
                 throw violation(ErrorCode.INVALID_STATE, "A pending request already exists");
             }
@@ -48,7 +49,7 @@ public class RequestService {
             reject(shop, policyOrNull(input.token()), ex.getMessage());
             throw ex;
         }
-        ActionRequest request = new ActionRequest(UUID.randomUUID(), policy.getDocument(), policy, RequestType.PRINT, shop, Instant.now(clock), input.copies() == null ? 1 : input.copies());
+        ActionRequest request = new ActionRequest(UUID.randomUUID(), policy.getDocument(), policy, RequestType.PRINT, shop, Instant.now(clock), copies);
         String printer=requests.registeredPrinter(input.device().toString(), shopId)
                 .orElseThrow(() -> violation(ErrorCode.INVALID_STATE, "Choose a registered workstation"));
         jobs.requireSupport(input.device().toString(),request.getCopies(),input.settings());
@@ -140,6 +141,15 @@ public class RequestService {
             throw notFound();
         }
         return request;
+    }
+
+    static int ownerCount(int remaining, java.util.Optional<Integer> grant, Integer requested) {
+        int copies = grant.orElse(remaining);
+        if (copies < 1 || copies > remaining)
+            throw new PolicyViolationException(ErrorCode.PRINT_LIMIT_REACHED, "Insufficient remaining copies");
+        if (requested != null && requested != copies)
+            throw new PolicyViolationException(ErrorCode.VALIDATION_ERROR, "Only the document owner can set the copy count");
+        return copies;
     }
 
     private PolicyViolationException notFound() { return violation(ErrorCode.NOT_FOUND, "Request not found"); }

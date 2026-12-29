@@ -20,7 +20,6 @@ public class AccessService {
     private final DocumentVersionRepository versions;
     private final CryptoService crypto;
     private final BlobStorage storage;
-    private final WatermarkService watermark;
     private final PolicyService policyService;
     private final PolicyGuard guard;
     private final AuditService audit;
@@ -29,10 +28,10 @@ public class AccessService {
 
     public AccessService(ActionRequestRepository requests, AccessPolicyRepository policies, DocumentKeyRepository keys,
                          DocumentVersionRepository versions, CryptoService crypto, BlobStorage storage,
-                         WatermarkService watermark, PolicyService policyService, PolicyGuard guard,
+                         PolicyService policyService, PolicyGuard guard,
                          AuditService audit, UserRepository users, Clock clock) {
         this.requests=requests; this.policies=policies; this.keys=keys; this.versions=versions; this.crypto=crypto;
-        this.storage=storage; this.watermark=watermark; this.policyService=policyService; this.guard=guard;
+        this.storage=storage; this.policyService=policyService; this.guard=guard;
         this.audit=audit; this.users=users; this.clock=clock;
     }
 
@@ -70,7 +69,12 @@ public class AccessService {
             var documentKey = keys.findById(request.getDocument().getId()).orElseThrow(this::notFoundKey);
             SecretKey key = crypto.unwrapKey(documentKey.getWrappedKey(), documentKey.getKeyVersion());
             plaintext = crypto.decrypt(encrypted, key);
-            byte[] released = watermark.apply(plaintext, transactionId, request.getRequestedBy().getName(), now);
+            byte[] released;
+            try {
+                released = PrintableDocument.forPrint(plaintext);
+            } catch (java.io.IOException e) {
+                throw violation(ErrorCode.VALIDATION_ERROR,"Cannot read printable document");
+            }
             String range=request.getSettings().split("/")[3];
             if(!range.equals("ALL")) {
                 try(var pdf=org.apache.pdfbox.Loader.loadPDF(released)) {

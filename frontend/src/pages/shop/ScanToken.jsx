@@ -5,7 +5,7 @@ import { ScanQrCode, Keyboard, Printer } from "lucide-react";
 import { Title, State, Notice, Reload } from "../../components/SharedControls";
 import ShopJob, { Availability } from "./ShopJob";
 import DocumentPreview from "../../components/DocumentPreview";
-import PrintSettings, { Copies } from "../../components/PrintSettings";
+import PrintSettings from "../../components/PrintSettings";
 import { useData, message } from "../../api/useData";
 import api from "../../api/apiClient";
 const Scanner = lazy(() => import("./QrScanner"));
@@ -15,7 +15,6 @@ export default function ScanToken() {
   const [scan, camera] = useState(false),
     [token, enter] = useState(""),
     [device, select] = useState(""),
-    [copies, count] = useState(1),
     [settings, update] = useState("DEFAULT/DEFAULT/DEFAULT/ALL");
   const [error, fail] = useState(""),
     [busy, wait] = useState(false),
@@ -40,7 +39,6 @@ export default function ScanToken() {
       const payload = {
         token: token.trim(),
         device,
-        copies: Number(copies),
         settings,
         type: "PRINT",
       };
@@ -76,7 +74,6 @@ export default function ScanToken() {
               <button
                 onClick={() => {
                   saved(null);
-                  count(1);
                   update("DEFAULT/DEFAULT/DEFAULT/ALL");
                   select("");
                 }}
@@ -162,7 +159,10 @@ export default function ScanToken() {
                     ))}
                   </select>
                 </label>
-                <Copies max={profile?.maxCopies || 1} value={copies} onChange={count} />
+                <label>
+                  Copies
+                  <input disabled value="Set by the document owner" />
+                </label>
               </div>
             </State>
             <PrintSettings profile={profile} value={settings} onChange={update} />
